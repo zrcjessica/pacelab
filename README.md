@@ -2,6 +2,8 @@
 
 Local AI-powered running coach. Connects to Garmin Connect, pulls your running history, and lets you analyze training and modify your plan through a Claude-powered chat interface.
 
+![PACELAB dashboard — Overview tab showing the daily brief, upcoming races, training stats, and weekly volume](pacelab_home.png)
+
 ## Prerequisites
 
 - [uv](https://docs.astral.sh/uv/) (`brew install uv`) — manages Python + dependencies
@@ -28,10 +30,12 @@ On first run, you'll be prompted for your Garmin email and password. If your acc
 
 The server listens on `http://localhost:8080`.
 
-Endpoints:
+Endpoints (main ones):
 - `GET /status` — auth + athlete name
 - `GET /activities?limit=200&days=90` — normalized running activities
 - `GET /activity/<id>` — detailed lap/split data
+- `GET /wellness?days=7` — sleep / HRV / training-readiness summary (powers the daily brief)
+- `GET /sleep?days=60` — normalized daily sleep summaries, including resting heart rate (powers the Heart Rate tab's resting-HR trend)
 
 ## Run the frontend
 
@@ -47,6 +51,17 @@ uv run python -m http.server 5173
 ```
 
 The frontend talks to the backend at `http://localhost:8080`. If the backend isn't running, the UI shows a `backend offline` state and falls back to cached data from your last session.
+
+## Dashboard
+
+The analytics tabs summarize your training:
+
+- **Pace** — weekly average pace trend (distance-weighted, lower is faster).
+- **Heart Rate**
+  - *Weekly average heart rate* — unweighted mean of each run's average HR per ISO week, with a baseline line; weeks more than 5 bpm above baseline are flagged below as a possible overtraining signal.
+  - *Resting heart rate* — daily resting HR from Garmin sleep data (up to the last 60 days, via `GET /sleep`), independent of training HR. A sustained upward drift can indicate incomplete recovery or oncoming illness.
+  - *Elevated-HR weeks* — table of the flagged weeks.
+- **Best Times** — fastest run within ±5% of each standard race distance, with an equivalent-time estimate.
 
 ## Coach Chat
 

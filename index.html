@@ -497,22 +497,23 @@
         <h2>Weekly average pace (<span data-unit="pace">min/km</span> — lower is faster)</h2>
         <div class="chart-wrap tall"><canvas id="chart-weekly-pace"></canvas></div>
       </div>
-      <div class="panel">
-        <h2>Pace vs distance — all runs</h2>
-        <div class="chart-wrap tall"><canvas id="chart-pace-scatter"></canvas></div>
-        <div class="sub" id="pb-line" style="margin-top:12px;color:var(--muted);font-family:var(--mono);font-size:12px;"></div>
-      </div>
     </section>
 
     <!-- HR -->
     <section class="view" id="view-hr">
       <div class="panel">
         <h2>Weekly average heart rate (bpm)</h2>
+        <div class="hint" style="margin-bottom:14px;color:var(--muted);font-family:var(--mono);font-size:12px;">
+          Each point is the unweighted mean of every run's average HR in that ISO week — each run counts equally regardless of its distance or duration. Only in-workout heart rate is used (no resting or all-day HR). The dashed line is the baseline (the average of all weekly values); weeks more than 5 bpm above baseline are flagged below as a possible overtraining signal.
+        </div>
         <div class="chart-wrap tall"><canvas id="chart-weekly-hr"></canvas></div>
       </div>
       <div class="panel">
-        <h2>Workout average heart rate (bpm)</h2>
-        <div class="chart-wrap tall"><canvas id="chart-workout-hr"></canvas></div>
+        <h2>Resting heart rate (bpm)</h2>
+        <div class="hint" style="margin-bottom:14px;color:var(--muted);font-family:var(--mono);font-size:12px;">
+          Daily resting heart rate from Garmin — the lowest sustained HR measured during sleep and rest, one reading per day for up to the last 60 days. This is independent of training HR: a resting HR that drifts upward over several days often signals incomplete recovery, accumulated fatigue, or oncoming illness, while a downward trend reflects improving aerobic fitness. The dashed line is the average over the shown period.
+        </div>
+        <div class="chart-wrap tall"><canvas id="chart-resting-hr"></canvas></div>
       </div>
       <div class="panel">
         <h2>Elevated-HR weeks</h2>
@@ -1024,48 +1025,6 @@ function renderWeeklyPace() {
   });
 }
 
-function renderPaceScatter() {
-  destroyChart("paceScatter");
-  const pts = activities
-    .filter(a => a.avg_pace_min_km && a.distance_km > 0)
-    .map(a => ({ x: toDist(a.distance_km), y: toPace(a.avg_pace_min_km), date: a.date, km: a.distance_km }));
-  let bestIdx = -1, bestPace = Infinity;
-  pts.forEach((p, i) => { if (p.km >= 3 && p.y < bestPace) { bestPace = p.y; bestIdx = i; } });
-  const colors = pts.map((_, i) => i === bestIdx ? "#E8FF47" : "rgba(232,255,71,0.45)");
-  const radii = pts.map((_, i) => i === bestIdx ? 7 : 4);
-  const ctx = document.getElementById("chart-pace-scatter");
-  charts.paceScatter = new Chart(ctx, {
-    type: "scatter",
-    data: { datasets: [{ label: "Run", data: pts, backgroundColor: colors, pointRadius: radii }] },
-    options: {
-      ...baseChartOpts,
-      plugins: {
-        ...baseChartOpts.plugins,
-        tooltip: { ...baseChartOpts.plugins.tooltip,
-          callbacks: { label: (c) => `${c.raw.date}: ${c.raw.x.toFixed(2)} ${distUnit()} @ ${paceLabel(c.raw.y)}/${distUnit()}` } },
-      },
-      scales: {
-        x: { ...baseChartOpts.scales.x,
-             type: "logarithmic",
-             title: { display: true, text: `Distance (${distUnit()}, log scale)`, color: "#8A8AA0" },
-             ticks: { ...baseChartOpts.scales.x.ticks,
-                      callback: v => {
-                        const allowed = units === "mi" ? [1, 2, 3, 5, 10, 13.1, 26.2, 50] : [1, 2, 3, 5, 10, 15, 21.1, 30, 42.2];
-                        return allowed.includes(Number(v.toFixed(1))) ? v : "";
-                      } } },
-        y: { ...baseChartOpts.scales.y, reverse: true,
-             title: { display: true, text: `Pace (${paceUnit()})`, color: "#8A8AA0" },
-             ticks: { ...baseChartOpts.scales.y.ticks, callback: v => paceLabel(v) } },
-      },
-    },
-  });
-  if (bestIdx >= 0) {
-    const pb = pts[bestIdx];
-    $("#pb-line").innerHTML = `<span class="pb-flag">●</span> Personal best pace: <strong>${paceLabel(pb.y)}/${distUnit()}</strong> on ${pb.date} (${pb.x.toFixed(2)} ${distUnit()})`;
-  } else {
-    $("#pb-line").textContent = "";
-  }
-}
 
 function renderWeeklyHR() {
   destroyChart("weeklyHR");
@@ -1105,43 +1064,46 @@ function renderWeeklyHR() {
   }
 }
 
-function renderWorkoutHR() {
-  destroyChart("workoutHR");
-  const pts = activities
-    .filter(a => a.avg_hr && a.date)
-    .map(a => ({ date: a.date, ts: new Date(a.date).getTime(), hr: a.avg_hr, title: a.title }))
-    .filter(p => Number.isFinite(p.ts))
-    .sort((a, b) => a.ts - b.ts);
-  const ctx = document.getElementById("chart-workout-hr");
+// Resting HR comes from the sleep summaries, not from activities. Fetched
+// separately (and cached) so it doesn't enlarge the daily-brief wellness window.
+let restingHRCache = null;
+
+async function loadRestingHR() {
+  try {
+    const r = await fetch(`${BACKEND}/sleep?days=60`);
+    if (!r.ok) return [];
+    const data = await r.json();
+    return data.days || [];
+  } catch (_) {
+    return [];
+  }
+}
+
+async function renderRestingHR() {
+  if (restingHRCache === null) restingHRCache = await loadRestingHR();
+  destroyChart("restingHR");
+  const ctx = document.getElementById("chart-resting-hr");
   if (!ctx) return;
-  charts.workoutHR = new Chart(ctx, {
-    type: "scatter",
+  const pts = (restingHRCache || [])
+    .filter(d => d.date && Number.isFinite(d.resting_heart_rate) && d.resting_heart_rate > 0)
+    .map(d => ({ date: d.date, hr: d.resting_heart_rate }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  if (!pts.length) return;
+  const baseline = pts.reduce((s, p) => s + p.hr, 0) / pts.length;
+  charts.restingHR = new Chart(ctx, {
+    type: "line",
     data: {
-      datasets: [{
-        label: "Workout avg HR",
-        data: pts.map(p => ({ x: p.ts, y: p.hr, date: p.date, title: p.title })),
-        backgroundColor: "#E8FF47",
-        borderColor: "#E8FF47",
-        pointRadius: 4,
-      }],
+      labels: pts.map(p => p.date),
+      datasets: [
+        { label: "Resting HR", data: pts.map(p => p.hr),
+          borderColor: "#E8FF47", backgroundColor: "rgba(232,255,71,0.1)",
+          tension: 0.25, fill: true, pointRadius: 2 },
+        { label: `Baseline ${baseline.toFixed(0)}`,
+          data: pts.map(_ => baseline),
+          borderColor: "#8A8AA0", borderDash: [4, 4], pointRadius: 0, fill: false },
+      ],
     },
-    options: {
-      ...baseChartOpts,
-      plugins: {
-        ...baseChartOpts.plugins,
-        tooltip: { ...baseChartOpts.plugins.tooltip,
-          callbacks: { label: (c) => `${c.raw.date} — ${c.raw.title}: ${c.raw.y} bpm` } },
-      },
-      scales: {
-        x: { ...baseChartOpts.scales.x,
-             type: "linear",
-             title: { display: true, text: "Date", color: "#8A8AA0" },
-             ticks: { ...baseChartOpts.scales.x.ticks,
-                      callback: v => new Date(v).toISOString().slice(0, 10) } },
-        y: { ...baseChartOpts.scales.y,
-             title: { display: true, text: "Avg HR (bpm)", color: "#8A8AA0" } },
-      },
-    },
+    options: baseChartOpts,
   });
 }
 
@@ -1454,9 +1416,8 @@ function renderAll() {
   generateBrief(false);
   renderWeeklyVolume();
   renderWeeklyPace();
-  renderPaceScatter();
   renderWeeklyHR();
-  renderWorkoutHR();
+  renderRestingHR();
   renderBestTimes();
   populateYearFilter();
   renderAllRuns();
