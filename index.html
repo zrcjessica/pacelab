@@ -1,0 +1,4161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>PACELAB</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0A0A0F;
+    --surface: #14141C;
+    --surface-2: #1C1C28;
+    --border: #262635;
+    --text: #ECECF1;
+    --muted: #8A8AA0;
+    --accent: #E8FF47;
+    --accent-dim: #b8c93a;
+    --danger: #FF6B6B;
+    --ok: #5BE49B;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif;
+    font-size: 14px; line-height: 1.45;
+  }
+  a { color: var(--accent); }
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 24px; border-bottom: 1px solid var(--border);
+    background: var(--bg); position: sticky; top: 0; z-index: 10;
+  }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.08em;
+    font-family: var(--mono); font-weight: 700; }
+  .brand .dot { width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+  .brand .athlete { font-family: var(--mono); color: var(--muted); font-size: 12px; }
+  .status { display: flex; align-items: center; gap: 8px; font-family: var(--mono);
+    font-size: 12px; color: var(--muted); }
+  .status .pill { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface); }
+  .status .pill.ok { color: var(--ok); border-color: rgba(91,228,155,.3); }
+  .status .pill.err { color: var(--danger); border-color: rgba(255,107,107,.3); }
+
+  nav.tabs { display: flex; gap: 4px; padding: 0 24px; border-bottom: 1px solid var(--border);
+    background: var(--bg); position: sticky; top: 57px; z-index: 9; }
+  nav.tabs button {
+    background: transparent; border: 0; color: var(--muted); padding: 14px 18px;
+    cursor: pointer; font-size: 13px; letter-spacing: 0.04em;
+    border-bottom: 2px solid transparent; font-family: var(--mono);
+  }
+  nav.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); }
+  nav.tabs button:hover { color: var(--text); }
+
+  main { padding: 24px; flex: 1; max-width: 1400px; width: 100%; margin: 0 auto; }
+  .view { display: none; }
+  .view.active { display: block; }
+
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px; margin-bottom: 20px; }
+  .card { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; }
+  .card .label { color: var(--muted); font-size: 11px; letter-spacing: 0.1em;
+    text-transform: uppercase; font-family: var(--mono); }
+  .card .value { font-family: var(--mono); font-size: 26px; font-weight: 600;
+    color: var(--text); margin-top: 6px; }
+  .card .value.accent { color: var(--accent); }
+  .card .sub { color: var(--muted); font-size: 12px; margin-top: 4px; font-family: var(--mono); }
+
+  .panel { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+  .panel h2 { margin: 0 0 16px 0; font-size: 13px; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--muted); font-family: var(--mono); font-weight: 500; }
+  .panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 900px) { .panel-grid { grid-template-columns: 1fr; } }
+
+  .chart-wrap { position: relative; height: 280px; }
+  .chart-wrap.tall { height: 360px; }
+
+  table { width: 100%; border-collapse: collapse; font-family: var(--mono); font-size: 13px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.1em;
+    text-transform: uppercase; }
+  tbody tr:hover { background: var(--surface-2); }
+  td.num { text-align: right; }
+
+  /* Chat */
+  .chat-layout { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 800px) { .chat-layout { grid-template-columns: 1fr; } }
+  .chat-sidebar { background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    position: sticky; top: 110px; max-height: calc(100vh - 130px); }
+  #new-chat-btn { background: var(--accent); color: #0A0A0F; border: 1px solid var(--accent);
+    padding: 10px; border-radius: 6px; cursor: pointer; font-family: var(--mono);
+    font-size: 12px; font-weight: 600; }
+  #new-chat-btn:hover { background: var(--accent-dim); }
+  .conv-list-header { color: var(--muted); font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase; margin-top: 4px; }
+  .conv-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto;
+    flex: 1; padding-right: 2px; }
+  .conv-item { display: flex; align-items: center; gap: 8px;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; cursor: pointer; font-family: var(--mono); font-size: 12px;
+  }
+  .conv-item:hover { border-color: var(--accent-dim); }
+  .conv-item.active { border-color: var(--accent); background: rgba(232,255,71,0.04); }
+  .conv-item .conv-title { flex: 1; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; color: var(--text); min-width: 0; }
+  .conv-item .conv-when { color: var(--muted); font-size: 10.5px; flex-shrink: 0; }
+  .conv-item .conv-actions { display: none; gap: 2px; }
+  .conv-item:hover .conv-actions { display: flex; }
+  .conv-item .conv-actions button { background: transparent; border: 0; color: var(--muted);
+    cursor: pointer; padding: 0 4px; font-size: 13px; line-height: 1; }
+  .conv-item .conv-actions button:hover { color: var(--accent); }
+  .conv-item .conv-actions button.del:hover { color: var(--danger); }
+  .chat-shell { display: grid; grid-template-columns: 1fr; gap: 16px; }
+  .api-row { display: flex; gap: 8px; align-items: center; }
+  .api-row input { flex: 1; background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 12px; border-radius: 6px; font-family: var(--mono); font-size: 12px; }
+  .api-row button, .send-row button, .quick button {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 14px; border-radius: 6px; cursor: pointer; font-family: var(--mono); font-size: 12px;
+  }
+  .api-row button.primary, .send-row button.primary {
+    background: var(--accent); color: #0A0A0F; border-color: var(--accent); font-weight: 600;
+  }
+  .api-row button.primary:hover, .send-row button.primary:hover { background: var(--accent-dim); }
+  .quick { display: flex; flex-wrap: wrap; gap: 8px; }
+  .quick button:hover { border-color: var(--accent); color: var(--accent); }
+
+  .messages { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 16px; min-height: 360px; max-height: 60vh; overflow-y: auto; display: flex;
+    flex-direction: column; gap: 14px; }
+  .msg { max-width: 85%; padding: 12px 14px; border-radius: 8px; line-height: 1.55;
+    white-space: pre-wrap; word-wrap: break-word; font-size: 13.5px; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: #0A0A0F; }
+  .msg.assistant { align-self: flex-start; background: var(--surface-2);
+    border: 1px solid var(--border); }
+  .msg.assistant.markdown { white-space: normal; }
+  .msg.assistant.markdown > *:first-child { margin-top: 0; }
+  .msg.assistant.markdown > *:last-child { margin-bottom: 0; }
+  .msg.assistant.markdown h1, .msg.assistant.markdown h2, .msg.assistant.markdown h3,
+  .msg.assistant.markdown h4 { margin: 14px 0 6px; line-height: 1.25; }
+  .msg.assistant.markdown h1 { font-size: 18px; }
+  .msg.assistant.markdown h2 { font-size: 16px; }
+  .msg.assistant.markdown h3 { font-size: 14px; color: var(--accent); }
+  .msg.assistant.markdown h4 { font-size: 13px; color: var(--muted); }
+  .msg.assistant.markdown p { margin: 6px 0; }
+  .msg.assistant.markdown ul, .msg.assistant.markdown ol { margin: 6px 0; padding-left: 22px; }
+  .msg.assistant.markdown li { margin: 2px 0; }
+  .msg.assistant.markdown code { background: var(--bg); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
+  .msg.assistant.markdown pre { background: var(--bg); border: 1px solid var(--border);
+    padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  .msg.assistant.markdown pre code { background: transparent; border: 0; padding: 0; }
+  .msg.assistant.markdown blockquote { margin: 8px 0; padding: 4px 10px;
+    border-left: 3px solid var(--border); color: var(--muted); }
+  .msg.assistant.markdown table { border-collapse: collapse; margin: 8px 0;
+    font-family: var(--mono); font-size: 12px; }
+  .msg.assistant.markdown th, .msg.assistant.markdown td {
+    border: 1px solid var(--border); padding: 4px 8px; }
+  .msg.assistant.markdown strong { color: var(--text); }
+  .msg.assistant.markdown a { color: var(--accent); }
+  .msg.system { align-self: center; background: transparent; color: var(--muted);
+    font-family: var(--mono); font-size: 12px; }
+  .send-row { display: flex; gap: 8px; align-items: stretch; }
+  .send-row textarea { flex: 1; background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); padding: 12px; border-radius: 6px; font-family: inherit; font-size: 14px;
+    resize: vertical; min-height: 60px; }
+
+  /* GPX attachments */
+  .gpx-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .gpx-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 4px 4px 4px 10px; border-radius: 6px;
+    font-family: var(--mono); font-size: 11px; color: var(--text);
+    max-width: 360px;
+  }
+  .gpx-pill .gpx-meta { color: var(--muted); }
+  .gpx-pill .gpx-name { color: var(--accent); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+  .gpx-pill button {
+    background: transparent; border: 0; color: var(--muted); cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0 6px;
+  }
+  .gpx-pill button:hover { color: var(--danger); }
+  .gpx-pill.error { border-color: var(--danger); }
+  #gpx-attach-btn {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    padding: 0 14px; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em;
+    align-self: stretch; white-space: nowrap;
+  }
+  #gpx-attach-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  .empty { color: var(--muted); padding: 40px 20px; text-align: center; font-family: var(--mono); }
+  .loading { color: var(--accent); font-family: var(--mono); font-size: 12px; }
+  .pb-flag { color: var(--accent); }
+  .warn { color: var(--danger); }
+
+  details summary { cursor: pointer; color: var(--muted); font-family: var(--mono);
+    font-size: 12px; margin-bottom: 8px; }
+
+  /* Daily brief */
+  .brief-head { display: flex; justify-content: space-between; align-items: center;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .brief-head h2 { margin: 0; }
+  .brief-meta { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .brief-actions { display: flex; gap: 8px; align-items: center; }
+  .brief-actions button { background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); padding: 6px 10px; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; }
+  .brief-actions button:hover { border-color: var(--accent); color: var(--accent); }
+  .brief-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .brief-body { font-size: 13.5px; line-height: 1.6; }
+  .brief-body.markdown > *:first-child { margin-top: 0; }
+  .brief-body.markdown > *:last-child { margin-bottom: 0; }
+  .brief-body.markdown h1, .brief-body.markdown h2, .brief-body.markdown h3,
+  .brief-body.markdown h4 { margin: 12px 0 6px; line-height: 1.25; }
+  .brief-body.markdown h1 { font-size: 16px; }
+  .brief-body.markdown h2 { font-size: 14px; color: var(--accent); }
+  .brief-body.markdown h3 { font-size: 13px; color: var(--muted); text-transform: uppercase;
+    letter-spacing: 0.08em; }
+  .brief-body.markdown p { margin: 6px 0; }
+  .brief-body.markdown ul, .brief-body.markdown ol { margin: 6px 0; padding-left: 22px; }
+  .brief-body.markdown li { margin: 2px 0; }
+  .brief-body.markdown strong { color: var(--text); }
+  .brief-body.markdown em { color: var(--accent); font-style: normal; }
+  .brief-body.markdown code { background: var(--bg); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
+  .brief-empty { color: var(--muted); font-family: var(--mono); font-size: 12px; padding: 6px 0; }
+
+  /* Upcoming races */
+  .race-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px; }
+  .race-card { background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .race-card .race-title { font-family: var(--mono); font-size: 14px; font-weight: 600;
+    color: var(--text); }
+  .race-card .race-date { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .race-card .race-countdown { font-family: var(--mono); font-size: 22px; font-weight: 600;
+    color: var(--accent); margin-top: 2px; }
+  .race-card .race-countdown.soon { color: var(--accent); }
+  .race-card .race-countdown.today { color: var(--accent); }
+  .race-card .race-meta { color: var(--muted); font-family: var(--mono); font-size: 11px;
+    margin-top: 2px; }
+  .race-empty { color: var(--muted); font-family: var(--mono); font-size: 12px;
+    padding: 8px 0; }
+  .brief-loading::after { content: "▍"; color: var(--accent); animation: brief-blink 1s steps(2) infinite; }
+  @keyframes brief-blink { 50% { opacity: 0; } }
+
+  /* Training plans */
+  .plan-form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+  @media (max-width: 700px) { .plan-form { grid-template-columns: 1fr; } }
+  .form-row { display: flex; flex-direction: column; gap: 6px; }
+  .form-row.full { grid-column: 1 / -1; }
+  .form-row label { color: var(--muted); font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.08em; text-transform: uppercase; }
+  .form-row input, .form-row select, .form-row textarea {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 10px 12px; border-radius: 6px; font-family: var(--mono); font-size: 13px;
+  }
+  .form-row .hint { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+  .form-actions { display: flex; gap: 8px; align-items: center; }
+  .form-actions button { background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 14px; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; }
+  .form-actions button.primary { background: var(--accent); color: #0A0A0F;
+    border-color: var(--accent); font-weight: 600; }
+  .form-actions button.primary:hover { background: var(--accent-dim); }
+  .form-actions button.danger { color: var(--danger); border-color: rgba(255,107,107,.3); }
+  .form-actions button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+  .pred-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  @media (max-width: 700px) { .pred-grid { grid-template-columns: 1fr; } }
+  .pred-card { background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 6px; padding: 12px; cursor: pointer; }
+  .pred-card:hover { border-color: var(--accent); }
+  .pred-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .pred-card .pred-label { color: var(--muted); font-family: var(--mono); font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase; }
+  .pred-card .pred-time { font-family: var(--mono); font-size: 20px; font-weight: 600;
+    color: var(--text); margin-top: 4px; }
+  .pred-card.realistic .pred-time { color: var(--accent); }
+  .pred-card .pred-pace { color: var(--muted); font-family: var(--mono); font-size: 11px;
+    margin-top: 2px; }
+
+  .plan-card { background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+  .plan-card .plan-head { display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; flex-wrap: wrap; }
+  .plan-card .plan-title { font-family: var(--mono); font-size: 15px; font-weight: 600; }
+  .plan-card .plan-meta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 8px;
+    color: var(--muted); font-family: var(--mono); font-size: 12px; }
+  .plan-card .plan-meta .k { color: var(--text); }
+  .plan-card .plan-countdown { font-family: var(--mono); font-size: 12px; color: var(--accent); }
+  .plan-card .plan-body { margin-top: 14px; border-top: 1px solid var(--border);
+    padding-top: 12px; display: none; }
+  .plan-card.open .plan-body { display: block; }
+  .plan-card .plan-body.markdown > *:first-child { margin-top: 0; }
+  .plan-card .plan-body h1 { font-size: 16px; margin: 10px 0 6px; }
+  .plan-card .plan-body h2 { font-size: 14px; margin: 10px 0 6px; color: var(--accent); }
+  .plan-card .plan-body h3 { font-size: 13px; margin: 8px 0 4px; color: var(--muted); }
+  .plan-card .plan-body ul, .plan-card .plan-body ol { padding-left: 20px; margin: 6px 0; }
+  .plan-card .plan-body code { background: var(--bg); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 12px; }
+  .plan-card .plan-body table { border-collapse: collapse; margin: 8px 0; font-size: 12px; }
+  .plan-card .plan-body th, .plan-card .plan-body td {
+    border: 1px solid var(--border); padding: 4px 8px; }
+  .plan-actions { display: flex; gap: 6px; margin-top: 12px; }
+  .plan-actions button { background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 6px 10px; border-radius: 5px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; }
+  .plan-actions button.danger { color: var(--danger); border-color: rgba(255,107,107,.3); }
+  .plan-status { display: inline-block; padding: 2px 8px; border-radius: 999px;
+    font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 1px solid var(--border); color: var(--muted); }
+  .plan-status.active { color: var(--ok); border-color: rgba(91,228,155,.3); }
+  .plan-status.past { color: var(--muted); }
+
+  .plan-edit, .plan-history, .plan-checkin { display: none; margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--border); }
+  .plan-edit.open, .plan-history.open, .plan-checkin.open { display: block; }
+  .plan-edit textarea, .plan-checkin textarea { width: 100%; background: var(--bg); border: 1px solid var(--border);
+    color: var(--text); padding: 10px 12px; border-radius: 6px; font-family: inherit;
+    font-size: 13px; resize: vertical; min-height: 70px; }
+  .plan-edit-status, .plan-checkin-status { color: var(--muted); font-family: var(--mono); font-size: 11px;
+    margin-left: 4px; }
+  .plan-preview, .plan-checkin-preview { background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 12px 14px; margin-top: 10px; max-height: 400px; overflow: auto;
+    display: none; }
+  .plan-preview.open, .plan-checkin-preview.open { display: block; }
+  .plan-preview > *:first-child, .plan-checkin-preview > *:first-child { margin-top: 0; }
+  .plan-preview h1, .plan-checkin-preview h1 { font-size: 15px; margin: 8px 0 6px; }
+  .plan-preview h2, .plan-checkin-preview h2 { font-size: 13px; margin: 8px 0 4px; color: var(--accent); }
+  .plan-preview h3, .plan-checkin-preview h3 { font-size: 12px; margin: 6px 0 3px; color: var(--muted); }
+  .plan-preview ul, .plan-preview ol, .plan-checkin-preview ul, .plan-checkin-preview ol { padding-left: 20px; margin: 4px 0; }
+  .plan-preview code, .plan-checkin-preview code { background: var(--surface); border: 1px solid var(--border);
+    padding: 1px 5px; border-radius: 4px; font-family: var(--mono); font-size: 11px; }
+  .plan-preview table, .plan-checkin-preview table { border-collapse: collapse; margin: 6px 0; font-size: 11px; }
+  .plan-preview th, .plan-preview td, .plan-checkin-preview th, .plan-checkin-preview td {
+    border: 1px solid var(--border); padding: 3px 6px; }
+
+  .rev-item { background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 10px 12px; margin-bottom: 8px; }
+  .rev-item .rev-head { display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; flex-wrap: wrap; }
+  .rev-item .rev-when { font-family: var(--mono); font-size: 12px; color: var(--text); }
+  .rev-item .rev-when.current { color: var(--accent); }
+  .rev-item .rev-prompt { color: var(--muted); font-family: var(--mono); font-size: 11px;
+    margin-top: 4px; }
+  .rev-item .rev-actions { display: flex; gap: 6px; }
+  .rev-item .rev-actions button { background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 4px 8px; border-radius: 4px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px; }
+  .rev-item .rev-body { display: none; margin-top: 8px; padding-top: 8px;
+    border-top: 1px solid var(--border); max-height: 300px; overflow: auto; }
+  .rev-item.open .rev-body { display: block; }
+  .rev-item .rev-body > *:first-child { margin-top: 0; }
+  .rev-item .rev-body h2 { font-size: 13px; color: var(--accent); }
+  .rev-item .rev-body ul, .rev-item .rev-body ol { padding-left: 18px; }
+
+  /* Chat selection */
+  .chat-add-btn {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+    padding: 2px 8px; border-radius: 4px; cursor: pointer;
+    font-family: var(--mono); font-size: 10.5px;
+  }
+  .chat-add-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .chat-add-btn.added { color: var(--accent); border-color: var(--accent);
+    background: rgba(232,255,71,0.08); }
+  .chat-tray {
+    position: fixed; bottom: 16px; right: 16px; z-index: 50;
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 10px;
+    padding: 12px 14px; min-width: 280px; max-width: 460px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45); display: none;
+  }
+  .chat-tray.open { display: block; }
+  .chat-tray .tray-head { font-family: var(--mono); font-size: 11px;
+    letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+    margin-bottom: 8px; }
+  .chat-tray .pills { display: flex; flex-wrap: wrap; gap: 6px;
+    max-height: 180px; overflow: auto; }
+  .chat-tray .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 3px 4px 3px 10px; border-radius: 999px;
+    font-family: var(--mono); font-size: 11px; color: var(--text);
+  }
+  .chat-tray .pill button {
+    background: transparent; border: 0; color: var(--muted); cursor: pointer;
+    font-size: 14px; line-height: 1; padding: 0 6px;
+  }
+  .chat-tray .pill button:hover { color: var(--danger); }
+  .chat-tray .tray-actions { display: flex; gap: 6px; margin-top: 10px; }
+  .chat-tray .tray-actions button {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 6px 10px; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); font-size: 11px;
+  }
+  .chat-tray .tray-actions button.primary {
+    background: var(--accent); color: #0A0A0F; border-color: var(--accent); font-weight: 600;
+  }
+
+  /* Run-detail modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+    display: none; align-items: center; justify-content: center; z-index: 100;
+    padding: 24px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    width: 100%; max-width: 1000px; max-height: 90vh; overflow: auto;
+    padding: 20px;
+  }
+  .modal-header { display: flex; justify-content: space-between; align-items: flex-start;
+    gap: 12px; margin-bottom: 14px; }
+  .modal-header h2 { margin: 0; font-size: 16px; }
+  .modal-close { background: var(--surface-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 6px; padding: 6px 12px; cursor: pointer;
+    font-family: var(--mono); font-size: 12px; }
+  .modal-map { height: 320px; border-radius: 8px; margin-bottom: 16px;
+    background: var(--surface-2); }
+  .modal-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px; margin-bottom: 16px; }
+  .modal-cards .card { padding: 10px; }
+  .modal-cards .card .value { font-size: 18px; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover { background: var(--surface-2); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <span class="dot"></span>
+      <h1>PACELAB</h1>
+      <span class="athlete" id="athlete">—</span>
+    </div>
+    <div class="status">
+      <span id="status-pill" class="pill">connecting…</span>
+      <button id="unit-toggle" class="quick-btn" title="Toggle distance units" style="background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:11px;">km</button>
+      <button id="refresh" class="quick-btn" style="background:var(--surface);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:11px;">refresh</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="overview" class="active">Overview</button>
+    <button data-tab="pace">Pace Trends</button>
+    <button data-tab="hr">Heart Rate</button>
+    <button data-tab="best">Best Times</button>
+    <button data-tab="runs">All Runs</button>
+    <button data-tab="plans">Training Plans</button>
+    <button data-tab="chat">Coach Chat</button>
+  </nav>
+
+  <main>
+    <!-- OVERVIEW -->
+    <section class="view active" id="view-overview">
+      <div class="panel" id="daily-brief-panel">
+        <div class="brief-head">
+          <h2>Today's brief</h2>
+          <div class="brief-actions">
+            <span class="brief-meta" id="brief-meta"></span>
+            <button id="brief-refresh-btn" type="button" title="Regenerate today's brief">↻ Refresh</button>
+          </div>
+        </div>
+        <div id="brief-body" class="brief-body markdown">
+          <div class="brief-empty">Generating today's brief…</div>
+        </div>
+      </div>
+      <div class="panel" id="races-panel">
+        <h2>Upcoming races</h2>
+        <div id="races-body"></div>
+      </div>
+      <div class="cards" id="stat-cards"></div>
+      <div class="panel">
+        <h2>Weekly volume (<span data-unit="dist">km</span>)</h2>
+        <div class="chart-wrap"><canvas id="chart-weekly-volume"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Recent runs</h2>
+        <div id="recent-runs"></div>
+      </div>
+    </section>
+
+    <!-- PACE -->
+    <section class="view" id="view-pace">
+      <div class="panel">
+        <h2>Weekly average pace (<span data-unit="pace">min/km</span> — lower is faster)</h2>
+        <div class="chart-wrap tall"><canvas id="chart-weekly-pace"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Pace vs distance — all runs</h2>
+        <div class="chart-wrap tall"><canvas id="chart-pace-scatter"></canvas></div>
+        <div class="sub" id="pb-line" style="margin-top:12px;color:var(--muted);font-family:var(--mono);font-size:12px;"></div>
+      </div>
+    </section>
+
+    <!-- HR -->
+    <section class="view" id="view-hr">
+      <div class="panel">
+        <h2>Weekly average heart rate (bpm)</h2>
+        <div class="chart-wrap tall"><canvas id="chart-weekly-hr"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Workout average heart rate (bpm)</h2>
+        <div class="chart-wrap tall"><canvas id="chart-workout-hr"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2>Elevated-HR weeks</h2>
+        <div id="hr-flags"></div>
+      </div>
+    </section>
+
+    <!-- BEST TIMES -->
+    <section class="view" id="view-best">
+      <div class="panel">
+        <h2>Best times by race distance</h2>
+        <div class="hint" style="margin-bottom:14px;color:var(--muted);font-family:var(--mono);font-size:12px;">
+          Fastest run within a ±5% tolerance band of each standard race distance. Equivalent time scales the run's pace to the exact distance.
+        </div>
+        <div class="cards" id="best-times-cards"></div>
+      </div>
+    </section>
+
+    <!-- ALL RUNS -->
+    <section class="view" id="view-runs">
+      <div class="panel">
+        <h2>All runs</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px;font-family:var(--mono);font-size:12px;color:var(--muted);">
+          <label for="runs-year">Year:</label>
+          <select id="runs-year" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:12px;">
+            <option value="all">All</option>
+          </select>
+          <label for="runs-month">Month:</label>
+          <select id="runs-month" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:12px;">
+            <option value="all">All</option>
+            <option value="01">Jan</option><option value="02">Feb</option><option value="03">Mar</option>
+            <option value="04">Apr</option><option value="05">May</option><option value="06">Jun</option>
+            <option value="07">Jul</option><option value="08">Aug</option><option value="09">Sep</option>
+            <option value="10">Oct</option><option value="11">Nov</option><option value="12">Dec</option>
+          </select>
+          <span id="runs-summary" style="margin-left:auto;color:var(--muted);"></span>
+        </div>
+        <div id="all-runs-table"></div>
+      </div>
+    </section>
+
+    <!-- TRAINING PLANS -->
+    <section class="view" id="view-plans">
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <h2 style="margin:0;">Training plans</h2>
+          <button id="new-plan-btn" style="background:var(--accent);color:#0A0A0F;border:1px solid var(--accent);padding:8px 14px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:12px;font-weight:600;">+ New plan</button>
+        </div>
+        <div id="plans-list" style="margin-top:16px;"></div>
+      </div>
+
+      <div class="panel" id="new-plan-panel" style="display:none;">
+        <h2>Create training plan</h2>
+        <div style="display:flex;gap:6px;margin-bottom:16px;">
+          <button type="button" class="mode-tab active" data-mode="structured" style="background:var(--surface-2);border:1px solid var(--border);color:var(--text);padding:8px 14px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:12px;">Structured (single race)</button>
+          <button type="button" class="mode-tab" data-mode="freeform" style="background:var(--surface-2);border:1px solid var(--border);color:var(--muted);padding:8px 14px;border-radius:6px;cursor:pointer;font-family:var(--mono);font-size:12px;">Freeform prompt</button>
+        </div>
+
+        <div class="plan-form" id="plan-form-structured">
+          <div class="form-row full" id="plan-race-picker-row" style="display:none;">
+            <label>Pick from upcoming races</label>
+            <select id="plan-race-picker">
+              <option value="">— Manual entry —</option>
+            </select>
+            <span class="hint">Selecting a race auto-fills the distance and date below.</span>
+          </div>
+          <div class="form-row">
+            <label>Race distance</label>
+            <select id="plan-distance">
+              <option value="5">5K</option>
+              <option value="10">10K</option>
+              <option value="21.0975">Half marathon</option>
+              <option value="42.195">Marathon</option>
+              <option value="custom">Custom…</option>
+            </select>
+          </div>
+          <div class="form-row" id="plan-custom-row" style="display:none;">
+            <label>Custom distance (<span data-unit="dist">km</span>)</label>
+            <input type="number" id="plan-custom-distance" step="0.1" min="1" placeholder="e.g. 15">
+          </div>
+          <div class="form-row">
+            <label>Race date</label>
+            <input type="date" id="plan-date">
+            <span class="hint" id="plan-weeks-out"></span>
+          </div>
+          <div class="form-row">
+            <label>Goal time (mm:ss or h:mm:ss)</label>
+            <input type="text" id="plan-goal-time" placeholder="e.g. 22:30 or 1:45:00">
+            <span class="hint" id="plan-goal-pace"></span>
+          </div>
+          <div class="form-row full">
+            <label>Realistic projections from your training history</label>
+            <div id="plan-predictions"><div class="hint">Pick a race distance to see projections from your last 90 days.</div></div>
+          </div>
+        </div>
+
+        <div class="plan-form" id="plan-form-freeform" style="display:none;">
+          <div class="form-row">
+            <label>Plan label</label>
+            <input type="text" id="freeform-label" placeholder="e.g. Spring race block, Marathon build">
+          </div>
+          <div class="form-row">
+            <label>Primary date (optional, for countdown)</label>
+            <input type="date" id="freeform-date">
+            <span class="hint" id="freeform-weeks-out"></span>
+          </div>
+          <div class="form-row full">
+            <label>Describe what you want</label>
+            <textarea id="freeform-prompt" rows="6" placeholder="e.g. I have a 10K on March 15, a half marathon on April 20, and a 5K time trial on May 10. Goal: peak for the half. Build me a unified plan that accounts for all three races and balances volume vs. taper."></textarea>
+            <span class="hint">Mention races, dates, goals, constraints (injuries, life events, available days/week). Your last 90 days of training data is sent along automatically.</span>
+          </div>
+        </div>
+
+        <div class="form-actions" style="margin-top:8px;">
+          <button id="plan-generate" class="primary">Generate plan</button>
+          <button id="plan-cancel">Cancel</button>
+          <span class="hint" id="plan-gen-status"></span>
+        </div>
+        <div id="plan-output-row" style="display:none;margin-top:16px;">
+          <label style="color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;">Coach chat</label>
+          <div id="plan-chat" class="messages" style="margin-top:6px;"></div>
+          <div id="plan-chat-composer" style="display:none;margin-top:10px;">
+            <div class="send-row">
+              <textarea id="plan-chat-input" placeholder="Ask for changes, e.g. cap long runs at 18 miles, swap Wednesday tempo for hills, add a cutback week in week 6."></textarea>
+              <button id="plan-chat-send" class="primary">Send</button>
+            </div>
+            <span class="hint" id="plan-chat-hint" style="display:block;margin-top:6px;">Refinements stay in this conversation. Hit Save plan when you're happy with the latest version.</span>
+          </div>
+          <div class="form-actions" style="margin-top:10px;">
+            <button id="plan-save" class="primary" disabled>Save plan</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="view" id="view-chat">
+     <div class="chat-layout">
+      <aside class="chat-sidebar">
+        <button id="new-chat-btn">+ New chat</button>
+        <div class="conv-list-header">History</div>
+        <div class="conv-list" id="conv-list"></div>
+      </aside>
+      <div class="chat-content">
+      <div class="panel">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;font-family:var(--mono);font-size:12px;color:var(--muted);">
+          <label for="model-select">Model:</label>
+          <select id="model-select" style="background:var(--surface-2);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-family:var(--mono);font-size:12px;">
+            <option value="sonnet">Sonnet — balanced (default)</option>
+            <option value="opus">Opus — most capable</option>
+            <option value="haiku">Haiku — fastest, lightest quota</option>
+          </select>
+        </div>
+        <details>
+          <summary>About context sent to Claude</summary>
+          <div style="color:var(--muted);font-size:12px;margin-top:8px;line-height:1.6;">
+            Chat runs through the local backend, which calls the Anthropic API using the
+            <code>ANTHROPIC_API_KEY</code> in your <code>.env</code>. Each message includes a JSON
+            summary of your activity history (last 90 days + lifetime stats) and the current
+            training plan if Claude has generated one.
+          </div>
+        </details>
+      </div>
+
+      <div class="panel">
+        <h2>Quick prompts</h2>
+        <div class="quick" id="quick-prompts">
+          <button data-prompt="Analyse my recent pace trends. Are there clear signals my fitness is improving or stalling? Be specific with numbers.">Analyse my recent pace trends</button>
+          <button data-prompt="Build me a 6-week speed plan with the goal of improving my 5K time. Use my recent volume and HR data to calibrate effort.">Build me a speed plan</button>
+          <button data-prompt="Look at my last 4 weeks of HR, pace, and volume. Am I overtraining? Cite specific data.">Am I overtraining?</button>
+          <button data-prompt="Based on my recent runs, what is my biggest current limiter to faster running — aerobic base, lactate threshold, neuromuscular, or recovery?">What's my biggest limiter?</button>
+        </div>
+      </div>
+
+      <div class="chat-shell">
+        <div class="messages" id="messages">
+          <div class="msg system">Coach uses the Anthropic API via the local backend. Ask a question or pick a quick prompt above.</div>
+        </div>
+        <div class="gpx-row" id="gpx-attachments-row" style="display:none;"></div>
+        <input type="file" id="gpx-file-input" accept=".gpx,application/gpx+xml" multiple style="display:none;">
+        <div class="send-row">
+          <textarea id="chat-input" placeholder="Ask the coach…"></textarea>
+          <button id="gpx-attach-btn" type="button" title="Attach .gpx file(s) — e.g. a course or a run not in your history">+ GPX</button>
+          <button id="send" class="primary">Send</button>
+        </div>
+      </div>
+      </div>
+     </div>
+    </section>
+  </main>
+
+  <!-- Selected-runs tray (for chat analysis) -->
+  <div class="chat-tray" id="chat-tray" role="region" aria-label="Selected runs for chat">
+    <div class="tray-head">Selected for chat (<span id="chat-tray-count">0</span>)</div>
+    <div class="pills" id="chat-tray-pills"></div>
+    <div class="tray-actions">
+      <button id="chat-tray-analyze" class="primary">Analyze in chat</button>
+      <button id="chat-tray-clear">Clear</button>
+    </div>
+  </div>
+
+  <!-- Run detail modal -->
+  <div class="modal-backdrop" id="run-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <div>
+          <h2 id="run-modal-title">Run</h2>
+          <div id="run-modal-sub" style="color:var(--muted);font-family:var(--mono);font-size:12px;margin-top:4px;"></div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="modal-close" id="run-modal-chat">+ chat</button>
+          <button class="modal-close" id="run-modal-close">Close</button>
+        </div>
+      </div>
+      <div class="modal-cards" id="run-modal-cards"></div>
+      <div class="modal-map" id="run-modal-map"></div>
+      <h2 style="font-size:13px;letter-spacing:0.1em;text-transform:uppercase;color:var(--muted);font-family:var(--mono);font-weight:500;margin:0 0 8px 0;">Laps / Splits</h2>
+      <div id="run-modal-splits"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ----- Config -----
+const BACKEND = "http://localhost:8080";
+const CACHE_KEY = "pacelab.activities.cache.v1";
+const PLAN_KEY = "pacelab.plan.v1";
+const PLANS_KEY = "pacelab.plans.v1";
+const BRIEF_KEY = "pacelab.brief.v1";
+const CHAT_KEY = "pacelab.chat.v1";
+const CONVS_KEY = "pacelab.conversations.v1";
+const UNITS_KEY = "pacelab.units.v1";
+const MODEL_KEY = "pacelab.model.v1";
+
+const KM_TO_MI = 0.621371;
+const PACE_KM_TO_MI = 1.609344;  // min/km * this = min/mi
+
+// ----- State -----
+let activities = [];      // array of normalized runs, newest first
+let charts = {};          // chart.js instances
+let trainingPlan = "";    // last plan text Claude produced
+let plans = [];           // saved training plans (see savePlans)
+let chatHistory = [];     // [{role, content}] — mirror of current conversation messages
+let conversations = [];   // [{id, title, created_at, updated_at, messages, focus_runs}]
+let currentConvId = null;
+let chatSelectedRuns = []; // activity_ids selected for chat analysis (mirror of current conv)
+let chatGpxAttachments = []; // parsed GPX files attached to the current conv — see parseGpx()
+let currentModalActivityId = null;
+let units = localStorage.getItem(UNITS_KEY) || "km";       // "km" or "mi"
+let coachModel = localStorage.getItem(MODEL_KEY) || "sonnet";
+
+// ----- Unit helpers -----
+const distUnit = () => units === "mi" ? "mi" : "km";
+const paceUnit = () => units === "mi" ? "min/mi" : "min/km";
+const toDist = (km) => (km == null || isNaN(km)) ? null : (units === "mi" ? km * KM_TO_MI : km);
+const toPace = (pKm) => (pKm == null || isNaN(pKm)) ? null : (units === "mi" ? pKm * PACE_KM_TO_MI : pKm);
+
+function applyUnitLabels() {
+  document.querySelectorAll('[data-unit="dist"]').forEach(el => el.textContent = distUnit());
+  document.querySelectorAll('[data-unit="pace"]').forEach(el => el.textContent = paceUnit());
+  const btn = $("#unit-toggle"); if (btn) btn.textContent = distUnit();
+}
+
+// ----- Utilities -----
+const $ = (sel) => document.querySelector(sel);
+const fmt1 = (n) => (n == null || isNaN(n)) ? "—" : Number(n).toFixed(1);
+const fmt2 = (n) => (n == null || isNaN(n)) ? "—" : Number(n).toFixed(2);
+
+function paceLabel(decMin) {
+  if (decMin == null || isNaN(decMin) || !isFinite(decMin)) return "—";
+  const m = Math.floor(decMin);
+  const s = Math.round((decMin - m) * 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function isoWeekKey(dateStr) {
+  // Monday-anchored week key like "2025-W12"
+  const d = new Date(dateStr + "T00:00:00");
+  if (isNaN(d)) return "unknown";
+  const day = (d.getUTCDay() + 6) % 7; // 0=Mon
+  const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+  // ISO week number
+  const target = new Date(monday);
+  target.setUTCDate(target.getUTCDate() + 3);
+  const firstThursday = new Date(Date.UTC(target.getUTCFullYear(), 0, 4));
+  const week = 1 + Math.round(((target - firstThursday) / 86400000 - 3 + ((firstThursday.getUTCDay() + 6) % 7)) / 7);
+  return `${target.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+function weekStartLabel(dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  const day = (d.getUTCDay() + 6) % 7;
+  const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day));
+  return monday.toISOString().slice(0, 10);
+}
+
+// ----- Tabs -----
+document.querySelectorAll("nav.tabs button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav.tabs button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    btn.classList.add("active");
+    $("#view-" + btn.dataset.tab).classList.add("active");
+  });
+});
+
+// ----- Backend wiring -----
+async function loadStatus() {
+  try {
+    const r = await fetch(`${BACKEND}/status`);
+    const j = await r.json();
+    if (j.authenticated) {
+      $("#status-pill").textContent = "backend online";
+      $("#status-pill").className = "pill ok";
+      $("#athlete").textContent = j.athlete_name || "";
+      return true;
+    }
+  } catch (e) { /* fallthrough */ }
+  $("#status-pill").textContent = "backend offline";
+  $("#status-pill").className = "pill err";
+  return false;
+}
+
+async function loadActivities() {
+  try {
+    const r = await fetch(`${BACKEND}/activities?all=1`);
+    if (!r.ok) throw new Error("status " + r.status);
+    const data = await r.json();
+    activities = data.sort((a, b) => (b.date || "").localeCompare(a.date || ""));
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), runs: activities }));
+    return true;
+  } catch (e) {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached);
+        activities = parsed.runs || [];
+        $("#status-pill").textContent = "offline — cached";
+        $("#status-pill").className = "pill err";
+        return true;
+      } catch (_) { /* ignore */ }
+    }
+    return false;
+  }
+}
+
+// ----- Aggregations -----
+function lifetimeStats() {
+  if (!activities.length) return { totalRuns: 0, totalKm: 0, bestPace: null, bestPaceRun: null, avgHR: null };
+  let totalKm = 0, totalHr = 0, hrCount = 0, bestPace = Infinity, bestPaceRun = null;
+  for (const a of activities) {
+    totalKm += a.distance_km || 0;
+    if (a.avg_hr) { totalHr += a.avg_hr; hrCount++; }
+    if (a.avg_pace_min_km && a.distance_km >= 3 && a.avg_pace_min_km < bestPace) {
+      bestPace = a.avg_pace_min_km;
+      bestPaceRun = a;
+    }
+  }
+  return {
+    totalRuns: activities.length,
+    totalKm,
+    bestPace: isFinite(bestPace) ? bestPace : null,
+    bestPaceRun,
+    avgHR: hrCount ? totalHr / hrCount : null,
+  };
+}
+
+function weeklyAggregates() {
+  const weeks = new Map(); // weekKey -> { weekStart, km, paceSum, paceCount, hrSum, hrCount }
+  for (const a of activities) {
+    if (!a.date) continue;
+    const key = isoWeekKey(a.date);
+    const ws = weekStartLabel(a.date);
+    if (!weeks.has(key)) {
+      weeks.set(key, { key, weekStart: ws, km: 0, paceSum: 0, paceCount: 0, hrSum: 0, hrCount: 0 });
+    }
+    const w = weeks.get(key);
+    w.km += a.distance_km || 0;
+    if (a.avg_pace_min_km) {
+      w.paceSum += a.avg_pace_min_km * (a.distance_km || 0);
+      w.paceCount += (a.distance_km || 0);
+    }
+    if (a.avg_hr) { w.hrSum += a.avg_hr; w.hrCount++; }
+  }
+  return Array.from(weeks.values())
+    .sort((a, b) => a.weekStart.localeCompare(b.weekStart));
+}
+
+// ----- Renderers -----
+function renderStatCards() {
+  const s = lifetimeStats();
+  const bpRun = s.bestPaceRun;
+  const bpTitle = bpRun
+    ? `${bpRun.title || "Run"} — ${bpRun.date || ""} (${fmt2(toDist(bpRun.distance_km))} ${distUnit()})`
+    : "";
+  const bpSub = bpRun
+    ? `${paceUnit()} · ${bpRun.date || ""}`
+    : paceUnit();
+  const cards = [
+    { label: "Total runs", value: s.totalRuns },
+    { label: `Total ${distUnit()}`, value: fmt2(toDist(s.totalKm)) },
+    {
+      label: "Best pace",
+      value: paceLabel(toPace(s.bestPace)),
+      sub: bpSub,
+      title: bpTitle,
+      activityId: bpRun ? bpRun.activity_id : null,
+    },
+    { label: "Avg heart rate", value: s.avgHR ? Math.round(s.avgHR) : "—", sub: "bpm" },
+  ];
+  $("#stat-cards").innerHTML = cards.map(c => {
+    const clickable = c.activityId ? ` clickable` : "";
+    const titleAttr = c.title ? ` title="${c.title.replace(/"/g, "&quot;")}"` : "";
+    const dataAttr = c.activityId ? ` data-activity-id="${c.activityId}"` : "";
+    return `
+    <div class="card${clickable}"${titleAttr}${dataAttr} style="${c.activityId ? 'cursor:pointer;' : ''}">
+      <div class="label">${c.label}</div>
+      <div class="value ${c.label === "Best pace" ? "accent" : ""}">${c.value}</div>
+      ${c.sub ? `<div class="sub">${c.sub}</div>` : ""}
+    </div>`;
+  }).join("");
+  $("#stat-cards").querySelectorAll(".card.clickable").forEach(el => {
+    el.addEventListener("click", () => openRunModal(el.dataset.activityId));
+  });
+}
+
+function renderRecent() {
+  if (!activities.length) {
+    $("#recent-runs").innerHTML = `<div class="empty">No runs yet.</div>`;
+    return;
+  }
+  const rows = activities.slice(0, 15).map(a => `
+    <tr class="clickable" data-activity-id="${a.activity_id}">
+      <td>${a.date || "—"}</td>
+      <td>${a.title || ""}</td>
+      <td class="num">${fmt2(toDist(a.distance_km))}</td>
+      <td class="num">${paceLabel(toPace(a.avg_pace_min_km))}</td>
+      <td class="num">${a.avg_hr ?? "—"}</td>
+      <td class="num">${chatAddButtonHtml(a.activity_id)}</td>
+    </tr>`).join("");
+  $("#recent-runs").innerHTML = `
+    <table>
+      <thead><tr><th>Date</th><th>Title</th><th class="num">${distUnit()}</th><th class="num">Pace</th><th class="num">HR</th><th></th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+  $("#recent-runs").querySelectorAll("tr.clickable").forEach(tr => {
+    tr.addEventListener("click", () => openRunModal(tr.dataset.activityId));
+  });
+  wireRowChatButtons($("#recent-runs"));
+}
+
+function destroyChart(name) {
+  if (charts[name]) { charts[name].destroy(); delete charts[name]; }
+}
+
+const baseChartOpts = {
+  responsive: true,
+  maintainAspectRatio: false,
+  plugins: {
+    legend: { labels: { color: "#ECECF1", font: { family: "ui-monospace, monospace", size: 11 } } },
+    tooltip: { backgroundColor: "#14141C", borderColor: "#262635", borderWidth: 1 },
+  },
+  scales: {
+    x: { ticks: { color: "#8A8AA0", font: { family: "ui-monospace, monospace", size: 10 } },
+         grid: { color: "#1C1C28" } },
+    y: { ticks: { color: "#8A8AA0", font: { family: "ui-monospace, monospace", size: 10 } },
+         grid: { color: "#1C1C28" } },
+  },
+};
+
+function renderWeeklyVolume() {
+  destroyChart("weeklyVolume");
+  const weeks = weeklyAggregates();
+  const ctx = document.getElementById("chart-weekly-volume");
+  charts.weeklyVolume = new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: weeks.map(w => w.weekStart),
+      datasets: [{ label: distUnit(), data: weeks.map(w => Number(toDist(w.km).toFixed(2))),
+        backgroundColor: "#E8FF47", borderRadius: 3 }],
+    },
+    options: baseChartOpts,
+  });
+}
+
+function renderWeeklyPace() {
+  destroyChart("weeklyPace");
+  const weeks = weeklyAggregates().filter(w => w.paceCount > 0);
+  const ctx = document.getElementById("chart-weekly-pace");
+  charts.weeklyPace = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: weeks.map(w => w.weekStart),
+      datasets: [{
+        label: `Avg pace (${paceUnit()})`,
+        data: weeks.map(w => Number(toPace(w.paceSum / w.paceCount).toFixed(3))),
+        borderColor: "#E8FF47", backgroundColor: "rgba(232,255,71,0.1)",
+        tension: 0.25, fill: true, pointRadius: 3,
+      }],
+    },
+    options: {
+      ...baseChartOpts,
+      scales: {
+        ...baseChartOpts.scales,
+        y: { ...baseChartOpts.scales.y, reverse: true,
+             ticks: { ...baseChartOpts.scales.y.ticks, callback: v => paceLabel(v) } },
+      },
+    },
+  });
+}
+
+function renderPaceScatter() {
+  destroyChart("paceScatter");
+  const pts = activities
+    .filter(a => a.avg_pace_min_km && a.distance_km > 0)
+    .map(a => ({ x: toDist(a.distance_km), y: toPace(a.avg_pace_min_km), date: a.date, km: a.distance_km }));
+  let bestIdx = -1, bestPace = Infinity;
+  pts.forEach((p, i) => { if (p.km >= 3 && p.y < bestPace) { bestPace = p.y; bestIdx = i; } });
+  const colors = pts.map((_, i) => i === bestIdx ? "#E8FF47" : "rgba(232,255,71,0.45)");
+  const radii = pts.map((_, i) => i === bestIdx ? 7 : 4);
+  const ctx = document.getElementById("chart-pace-scatter");
+  charts.paceScatter = new Chart(ctx, {
+    type: "scatter",
+    data: { datasets: [{ label: "Run", data: pts, backgroundColor: colors, pointRadius: radii }] },
+    options: {
+      ...baseChartOpts,
+      plugins: {
+        ...baseChartOpts.plugins,
+        tooltip: { ...baseChartOpts.plugins.tooltip,
+          callbacks: { label: (c) => `${c.raw.date}: ${c.raw.x.toFixed(2)} ${distUnit()} @ ${paceLabel(c.raw.y)}/${distUnit()}` } },
+      },
+      scales: {
+        x: { ...baseChartOpts.scales.x,
+             type: "logarithmic",
+             title: { display: true, text: `Distance (${distUnit()}, log scale)`, color: "#8A8AA0" },
+             ticks: { ...baseChartOpts.scales.x.ticks,
+                      callback: v => {
+                        const allowed = units === "mi" ? [1, 2, 3, 5, 10, 13.1, 26.2, 50] : [1, 2, 3, 5, 10, 15, 21.1, 30, 42.2];
+                        return allowed.includes(Number(v.toFixed(1))) ? v : "";
+                      } } },
+        y: { ...baseChartOpts.scales.y, reverse: true,
+             title: { display: true, text: `Pace (${paceUnit()})`, color: "#8A8AA0" },
+             ticks: { ...baseChartOpts.scales.y.ticks, callback: v => paceLabel(v) } },
+      },
+    },
+  });
+  if (bestIdx >= 0) {
+    const pb = pts[bestIdx];
+    $("#pb-line").innerHTML = `<span class="pb-flag">●</span> Personal best pace: <strong>${paceLabel(pb.y)}/${distUnit()}</strong> on ${pb.date} (${pb.x.toFixed(2)} ${distUnit()})`;
+  } else {
+    $("#pb-line").textContent = "";
+  }
+}
+
+function renderWeeklyHR() {
+  destroyChart("weeklyHR");
+  const weeks = weeklyAggregates().filter(w => w.hrCount > 0);
+  const avgs = weeks.map(w => w.hrSum / w.hrCount);
+  const baseline = avgs.length ? avgs.reduce((a, b) => a + b, 0) / avgs.length : 0;
+  const ctx = document.getElementById("chart-weekly-hr");
+  charts.weeklyHR = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: weeks.map(w => w.weekStart),
+      datasets: [
+        { label: "Avg HR", data: avgs.map(v => Math.round(v)),
+          borderColor: "#E8FF47", backgroundColor: "rgba(232,255,71,0.1)",
+          tension: 0.25, fill: true, pointRadius: 3 },
+        { label: `Baseline ${baseline ? baseline.toFixed(0) : ""}`,
+          data: avgs.map(_ => baseline),
+          borderColor: "#8A8AA0", borderDash: [4, 4], pointRadius: 0, fill: false },
+      ],
+    },
+    options: baseChartOpts,
+  });
+  // flag elevated weeks
+  const threshold = baseline + 5;
+  const flags = weeks.filter(w => (w.hrSum / w.hrCount) > threshold);
+  if (!flags.length) {
+    $("#hr-flags").innerHTML = `<div class="empty" style="padding:20px 0;">No weeks flagged. Avg HR within ${threshold.toFixed(0)} bpm of baseline.</div>`;
+  } else {
+    $("#hr-flags").innerHTML = `
+      <table>
+        <thead><tr><th>Week of</th><th class="num">Avg HR</th><th class="num">Δ vs baseline</th></tr></thead>
+        <tbody>${flags.map(w => {
+          const hr = w.hrSum / w.hrCount;
+          return `<tr><td>${w.weekStart}</td><td class="num warn">${hr.toFixed(0)}</td><td class="num warn">+${(hr - baseline).toFixed(0)}</td></tr>`;
+        }).join("")}</tbody>
+      </table>`;
+  }
+}
+
+function renderWorkoutHR() {
+  destroyChart("workoutHR");
+  const pts = activities
+    .filter(a => a.avg_hr && a.date)
+    .map(a => ({ date: a.date, ts: new Date(a.date).getTime(), hr: a.avg_hr, title: a.title }))
+    .filter(p => Number.isFinite(p.ts))
+    .sort((a, b) => a.ts - b.ts);
+  const ctx = document.getElementById("chart-workout-hr");
+  if (!ctx) return;
+  charts.workoutHR = new Chart(ctx, {
+    type: "scatter",
+    data: {
+      datasets: [{
+        label: "Workout avg HR",
+        data: pts.map(p => ({ x: p.ts, y: p.hr, date: p.date, title: p.title })),
+        backgroundColor: "#E8FF47",
+        borderColor: "#E8FF47",
+        pointRadius: 4,
+      }],
+    },
+    options: {
+      ...baseChartOpts,
+      plugins: {
+        ...baseChartOpts.plugins,
+        tooltip: { ...baseChartOpts.plugins.tooltip,
+          callbacks: { label: (c) => `${c.raw.date} — ${c.raw.title}: ${c.raw.y} bpm` } },
+      },
+      scales: {
+        x: { ...baseChartOpts.scales.x,
+             type: "linear",
+             title: { display: true, text: "Date", color: "#8A8AA0" },
+             ticks: { ...baseChartOpts.scales.x.ticks,
+                      callback: v => new Date(v).toISOString().slice(0, 10) } },
+        y: { ...baseChartOpts.scales.y,
+             title: { display: true, text: "Avg HR (bpm)", color: "#8A8AA0" } },
+      },
+    },
+  });
+}
+
+function populateYearFilter() {
+  const sel = $("#runs-year");
+  if (!sel) return;
+  const years = new Set();
+  for (const a of activities) {
+    if (a.date && a.date.length >= 4) years.add(a.date.slice(0, 4));
+  }
+  const sorted = Array.from(years).sort((a, b) => b.localeCompare(a));
+  const prev = sel.value;
+  sel.innerHTML = `<option value="all">All</option>` +
+    sorted.map(y => `<option value="${y}">${y}</option>`).join("");
+  if (prev && (prev === "all" || sorted.includes(prev))) sel.value = prev;
+}
+
+function renderAllRuns() {
+  const tbl = $("#all-runs-table");
+  if (!tbl) return;
+  const year = $("#runs-year")?.value || "all";
+  const month = $("#runs-month")?.value || "all";
+
+  const filtered = activities.filter(a => {
+    if (!a.date) return false;
+    if (year !== "all" && a.date.slice(0, 4) !== year) return false;
+    if (month !== "all" && a.date.slice(5, 7) !== month) return false;
+    return true;
+  });
+
+  // summary
+  let totalKm = 0, totalSec = 0;
+  for (const a of filtered) {
+    totalKm += a.distance_km || 0;
+    totalSec += a.duration_seconds || 0;
+  }
+  const hrs = Math.floor(totalSec / 3600);
+  const mins = Math.round((totalSec % 3600) / 60);
+  $("#runs-summary").textContent =
+    `${filtered.length} run${filtered.length === 1 ? "" : "s"} · ` +
+    `${fmt2(toDist(totalKm))} ${distUnit()} · ${hrs}h ${mins}m`;
+
+  if (!filtered.length) {
+    tbl.innerHTML = `<div class="empty">No runs match this filter.</div>`;
+    return;
+  }
+
+  const rows = filtered.map(a => {
+    const dur = a.duration_seconds || 0;
+    const h = Math.floor(dur / 3600), m = Math.floor((dur % 3600) / 60), s = dur % 60;
+    const durStr = h > 0
+      ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+      : `${m}:${String(s).padStart(2, "0")}`;
+    return `
+      <tr class="clickable" data-activity-id="${a.activity_id}">
+        <td>${a.date || "—"}</td>
+        <td>${a.title || ""}</td>
+        <td class="num">${fmt2(toDist(a.distance_km))}</td>
+        <td class="num">${durStr}</td>
+        <td class="num">${paceLabel(toPace(a.avg_pace_min_km))}</td>
+        <td class="num">${a.avg_hr ?? "—"}</td>
+        <td class="num">${chatAddButtonHtml(a.activity_id)}</td>
+      </tr>`;
+  }).join("");
+
+  tbl.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Date</th><th>Title</th>
+        <th class="num">${distUnit()}</th>
+        <th class="num">Duration</th>
+        <th class="num">Pace</th>
+        <th class="num">HR</th>
+        <th></th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+
+  tbl.querySelectorAll("tr.clickable").forEach(tr => {
+    tr.addEventListener("click", () => openRunModal(tr.dataset.activityId));
+  });
+  wireRowChatButtons(tbl);
+}
+
+// ----- Run detail modal -----
+let runMap = null;
+let runTrack = null;
+
+function closeRunModal() {
+  $("#run-modal").classList.remove("open");
+  currentModalActivityId = null;
+}
+
+function extractTrack(details) {
+  // Garmin's get_activity_details returns:
+  //   { metricDescriptors: [{ key, metricsIndex }, ...],
+  //     activityDetailMetrics: [{ metrics: [number, ...] }, ...] }
+  // Lat/lng keys are usually "directLatitude" / "directLongitude".
+  if (!details || !Array.isArray(details.metricDescriptors)) return [];
+  const idx = {};
+  for (const d of details.metricDescriptors) {
+    if (d && d.key) idx[d.key] = d.metricsIndex;
+  }
+  const latI = idx.directLatitude;
+  const lngI = idx.directLongitude;
+  if (latI == null || lngI == null) return [];
+  const out = [];
+  for (const row of (details.activityDetailMetrics || [])) {
+    const m = row.metrics || [];
+    const lat = m[latI], lng = m[lngI];
+    if (typeof lat === "number" && typeof lng === "number" && !(lat === 0 && lng === 0)) {
+      out.push([lat, lng]);
+    }
+  }
+  return out;
+}
+
+function renderTrack(track) {
+  const el = document.getElementById("run-modal-map");
+  el.innerHTML = "";
+  if (runMap) { runMap.remove(); runMap = null; }
+  if (!track.length) {
+    el.innerHTML = `<div class="empty" style="padding:40px;">No GPS data for this run.</div>`;
+    return;
+  }
+  runMap = L.map(el, { zoomControl: true, attributionControl: false });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(runMap);
+  runTrack = L.polyline(track, { color: "#E8FF47", weight: 4 }).addTo(runMap);
+  runMap.fitBounds(runTrack.getBounds(), { padding: [20, 20] });
+  L.circleMarker(track[0], { radius: 6, color: "#5BE49B", fillColor: "#5BE49B", fillOpacity: 1 })
+    .addTo(runMap);
+  L.circleMarker(track[track.length - 1], { radius: 6, color: "#FF6B6B", fillColor: "#FF6B6B", fillOpacity: 1 })
+    .addTo(runMap);
+  // Leaflet needs a size recompute when inserted into a previously-hidden modal.
+  setTimeout(() => runMap.invalidateSize(), 100);
+}
+
+function renderSplits(splits) {
+  const el = $("#run-modal-splits");
+  const laps = splits?.lapDTOs || [];
+  if (!laps.length) {
+    el.innerHTML = `<div class="empty" style="padding:20px 0;">No lap data available.</div>`;
+    return;
+  }
+  const intensityLabel = (t) => {
+    if (!t) return "—";
+    const s = String(t).toUpperCase();
+    if (s === "WARMUP") return "Warmup";
+    if (s === "COOLDOWN") return "Cooldown";
+    if (s === "REST" || s === "RECOVERY") return "Recovery";
+    if (s === "ACTIVE" || s === "INTERVAL") return "Active";
+    return s.charAt(0) + s.slice(1).toLowerCase();
+  };
+  const intensityColor = (t) => {
+    const s = String(t || "").toUpperCase();
+    if (s === "WARMUP") return "#5BE49B";
+    if (s === "COOLDOWN") return "#8AB4FF";
+    if (s === "REST" || s === "RECOVERY") return "#8A8AA0";
+    if (s === "ACTIVE" || s === "INTERVAL") return "#E8FF47";
+    return "var(--muted)";
+  };
+  const rows = laps.map((lap, i) => {
+    const distKm = (lap.distance || 0) / 1000;
+    const dur = lap.duration || 0;
+    const m = Math.floor(dur / 60), s = Math.round(dur % 60);
+    const paceKm = distKm > 0 ? (dur / 60) / distKm : null;
+    const intensity = lap.intensityType || null;
+    return `
+      <tr>
+        <td>${i + 1}</td>
+        <td style="color:${intensityColor(intensity)};">${intensityLabel(intensity)}</td>
+        <td class="num">${fmt2(toDist(distKm))}</td>
+        <td class="num">${m}:${String(s).padStart(2, "0")}</td>
+        <td class="num">${paceLabel(toPace(paceKm))}</td>
+        <td class="num">${lap.averageHR != null ? Math.round(lap.averageHR) : "—"}</td>
+        <td class="num">${lap.maxHR != null ? Math.round(lap.maxHR) : "—"}</td>
+        <td class="num">${lap.elevationGain != null ? fmt1(lap.elevationGain) : "—"}</td>
+      </tr>`;
+  }).join("");
+  el.innerHTML = `
+    <table>
+      <thead><tr>
+        <th>Lap</th>
+        <th>Type</th>
+        <th class="num">${distUnit()}</th>
+        <th class="num">Time</th>
+        <th class="num">Pace</th>
+        <th class="num">Avg HR</th>
+        <th class="num">Max HR</th>
+        <th class="num">Elev gain (m)</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
+}
+
+function renderRunSummaryCards(run, summary) {
+  const dur = run.duration_seconds || 0;
+  const h = Math.floor(dur / 3600), m = Math.floor((dur % 3600) / 60), s = dur % 60;
+  const durStr = h > 0
+    ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
+    : `${m}:${String(s).padStart(2, "0")}`;
+  const calories = summary?.calories ?? null;
+  const elev = summary?.elevationGain ?? run.elevation_gain_m ?? null;
+  const cards = [
+    { label: distUnit(), value: fmt2(toDist(run.distance_km)) },
+    { label: "Duration", value: durStr },
+    { label: "Avg pace", value: paceLabel(toPace(run.avg_pace_min_km)), sub: paceUnit() },
+    { label: "Avg HR", value: run.avg_hr ?? "—", sub: "bpm" },
+    { label: "Max HR", value: run.max_hr ?? "—", sub: "bpm" },
+    { label: "Cadence", value: run.avg_cadence != null ? Math.round(run.avg_cadence) : "—", sub: "spm" },
+    { label: "Elev gain", value: elev != null ? fmt1(elev) : "—", sub: "m" },
+    { label: "Calories", value: calories != null ? Math.round(calories) : "—" },
+  ];
+  $("#run-modal-cards").innerHTML = cards.map(c => `
+    <div class="card">
+      <div class="label">${c.label}</div>
+      <div class="value">${c.value}</div>
+      ${c.sub ? `<div class="sub">${c.sub}</div>` : ""}
+    </div>`).join("");
+}
+
+async function openRunModal(activityId) {
+  const run = activities.find(a => a.activity_id === activityId);
+  if (!run) return;
+  currentModalActivityId = String(activityId);
+  refreshModalChatButton();
+  $("#run-modal-title").textContent = run.title || "Run";
+  $("#run-modal-sub").textContent =
+    `${run.date || ""}${run.start_time ? " · " + run.start_time : ""} · id ${activityId}`;
+  $("#run-modal-cards").innerHTML = `<div class="loading">loading…</div>`;
+  $("#run-modal-splits").innerHTML = `<div class="loading">loading…</div>`;
+  document.getElementById("run-modal-map").innerHTML = "";
+  if (runMap) { runMap.remove(); runMap = null; }
+  $("#run-modal").classList.add("open");
+
+  try {
+    const r = await fetch(`${BACKEND}/activity/${encodeURIComponent(activityId)}`);
+    if (!r.ok) throw new Error("status " + r.status);
+    const data = await r.json();
+    const details = data.details || {};
+    const splits = data.splits || {};
+    const summary = details.summaryDTO || splits.lapDTOs?.[0] || null;
+    renderRunSummaryCards(run, summary);
+    renderTrack(extractTrack(details));
+    renderSplits(splits);
+  } catch (e) {
+    $("#run-modal-cards").innerHTML =
+      `<div class="empty">Failed to load detail: ${String(e).slice(0, 120)}</div>`;
+    $("#run-modal-splits").innerHTML = "";
+  }
+}
+
+const RACE_DISTANCES = [
+  { key: "5k",  label: "5K",            km: 5.0 },
+  { key: "10k", label: "10K",           km: 10.0 },
+  { key: "hm",  label: "Half Marathon", km: 21.0975 },
+  { key: "fm",  label: "Marathon",      km: 42.195 },
+];
+
+function bestRunForDistance(targetKm, tolerance = 0.05) {
+  const lo = targetKm * (1 - tolerance);
+  const hi = targetKm * (1 + tolerance);
+  let best = null;
+  for (const a of activities) {
+    if (!a.distance_km || !a.duration_seconds) continue;
+    if (a.distance_km < lo || a.distance_km > hi) continue;
+    const equivSec = a.duration_seconds * (targetKm / a.distance_km);
+    if (!best || equivSec < best.equivSec) {
+      best = { run: a, equivSec };
+    }
+  }
+  return best;
+}
+
+function renderBestTimes() {
+  const el = $("#best-times-cards");
+  if (!el) return;
+  el.innerHTML = RACE_DISTANCES.map(rd => {
+    const b = bestRunForDistance(rd.km);
+    if (!b) {
+      return `<div class="card">
+        <div class="label">${rd.label}</div>
+        <div class="value">—</div>
+        <div class="sub">No run within ±5% of ${fmt2(toDist(rd.km))} ${distUnit()}</div>
+      </div>`;
+    }
+    const r = b.run;
+    const equivPaceKm = (b.equivSec / 60) / rd.km;
+    const actualPaceKm = r.avg_pace_min_km;
+    return `<div class="card clickable" data-activity-id="${r.activity_id}" style="cursor:pointer;" title="${(r.title || "Run").replace(/"/g, "&quot;")}">
+      <div class="label">${rd.label}</div>
+      <div class="value accent">${formatHMS(b.equivSec)}</div>
+      <div class="sub">${paceLabel(toPace(equivPaceKm))} ${paceUnit()} equivalent</div>
+      <div class="sub" style="margin-top:8px;">
+        ${r.date} · ${fmt2(toDist(r.distance_km))} ${distUnit()} in ${formatHMS(r.duration_seconds)}
+      </div>
+      <div class="sub">Actual pace ${paceLabel(toPace(actualPaceKm))} ${paceUnit()}</div>
+    </div>`;
+  }).join("");
+  el.querySelectorAll(".card.clickable").forEach(card => {
+    card.addEventListener("click", () => openRunModal(card.dataset.activityId));
+  });
+}
+
+function renderAll() {
+  renderStatCards();
+  renderRecent();
+  renderUpcomingRaces();
+  ensureWellnessForRaces();
+  generateBrief(false);
+  renderWeeklyVolume();
+  renderWeeklyPace();
+  renderPaceScatter();
+  renderWeeklyHR();
+  renderWorkoutHR();
+  renderBestTimes();
+  populateYearFilter();
+  renderAllRuns();
+  renderPlansList();
+  if ($("#new-plan-panel")?.style.display !== "none") {
+    renderPredictions(currentPlanDistanceKm());
+    updateGoalPace();
+  }
+}
+
+// ----- GPX attachments -----
+
+// Haversine distance in km between two lat/lon points.
+function _haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371;
+  const toRad = d => d * Math.PI / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat/2)**2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// Parse a GPX XML string. Supports both <trk><trkseg><trkpt> tracks and
+// <rte><rtept> routes (route files have no times — courses planned in Strava
+// route builder, etc.). Returns a structured summary suitable for the coach
+// prompt: distance, elevation gain/loss, downsampled profile, and HR/time
+// stats when present.
+function parseGpx(xmlText, filename) {
+  const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+  if (doc.querySelector("parsererror")) throw new Error("invalid XML");
+  if (!doc.querySelector("gpx")) throw new Error("not a GPX file");
+
+  // Prefer trkpt; fall back to rtept for route-only files.
+  let pts = Array.from(doc.querySelectorAll("trkpt"));
+  let kind = "track";
+  if (!pts.length) {
+    pts = Array.from(doc.querySelectorAll("rtept"));
+    kind = "route";
+  }
+  if (!pts.length) throw new Error("no track or route points");
+
+  // Display name: <metadata><name>, then <trk><name>, else filename.
+  const nameEl = doc.querySelector("metadata > name") ||
+    doc.querySelector("trk > name") ||
+    doc.querySelector("rte > name");
+  const displayName = (nameEl && nameEl.textContent.trim()) || filename.replace(/\.gpx$/i, "");
+
+  const samples = [];
+  let totalKm = 0;
+  let gain = 0, loss = 0;
+  let minElev = Infinity, maxElev = -Infinity;
+  let prevLat = null, prevLon = null, prevElev = null;
+  let firstTime = null, lastTime = null;
+  let hrSum = 0, hrCount = 0, hrMax = 0;
+  let hasElev = false;
+
+  for (const p of pts) {
+    const lat = parseFloat(p.getAttribute("lat"));
+    const lon = parseFloat(p.getAttribute("lon"));
+    if (!isFinite(lat) || !isFinite(lon)) continue;
+
+    if (prevLat != null) {
+      totalKm += _haversineKm(prevLat, prevLon, lat, lon);
+    }
+    prevLat = lat; prevLon = lon;
+
+    const eleEl = p.querySelector("ele");
+    let elev = null;
+    if (eleEl) {
+      const v = parseFloat(eleEl.textContent);
+      if (isFinite(v)) {
+        elev = v;
+        hasElev = true;
+        if (v < minElev) minElev = v;
+        if (v > maxElev) maxElev = v;
+        if (prevElev != null) {
+          const dz = v - prevElev;
+          if (dz > 0) gain += dz; else loss += -dz;
+        }
+        prevElev = v;
+      }
+    }
+
+    const timeEl = p.querySelector("time");
+    if (timeEl) {
+      const t = Date.parse(timeEl.textContent);
+      if (!isNaN(t)) {
+        if (firstTime == null) firstTime = t;
+        lastTime = t;
+      }
+    }
+
+    // Heart rate sits inside <extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>.
+    // localName matching sidesteps namespace prefix differences across exporters
+    // (Garmin, Strava, etc).
+    const descendants = p.getElementsByTagName("*");
+    for (const el of descendants) {
+      if (el.localName === "hr") {
+        const h = parseFloat(el.textContent);
+        if (isFinite(h) && h > 0) {
+          hrSum += h; hrCount += 1;
+          if (h > hrMax) hrMax = h;
+        }
+        break;
+      }
+    }
+
+    samples.push({ km: totalKm, elev });
+  }
+
+  // Downsample elevation profile to ~50 points evenly along distance. Each
+  // bin uses the median elevation of points falling into it (robust to GPS
+  // altitude noise spikes that would otherwise dominate min/max).
+  const N_BINS = 50;
+  let profile = [];
+  if (hasElev && totalKm > 0) {
+    const bins = Array.from({ length: N_BINS }, () => []);
+    for (const s of samples) {
+      if (s.elev == null) continue;
+      let idx = Math.floor((s.km / totalKm) * N_BINS);
+      if (idx >= N_BINS) idx = N_BINS - 1;
+      if (idx < 0) idx = 0;
+      bins[idx].push(s.elev);
+    }
+    for (let i = 0; i < N_BINS; i++) {
+      const b = bins[i];
+      if (!b.length) continue;
+      b.sort((a, b) => a - b);
+      const med = b[Math.floor(b.length / 2)];
+      profile.push({
+        km: Number((((i + 0.5) / N_BINS) * totalKm).toFixed(3)),
+        elev_m: Number(med.toFixed(1)),
+      });
+    }
+  }
+
+  const hasTime = firstTime != null && lastTime != null && lastTime > firstTime;
+  return {
+    id: `gpx-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    filename,
+    display_name: displayName,
+    kind,
+    distance_km: Number(totalKm.toFixed(3)),
+    point_count: pts.length,
+    has_elevation: hasElev,
+    elevation_gain_m: hasElev ? Math.round(gain) : null,
+    elevation_loss_m: hasElev ? Math.round(loss) : null,
+    min_elev_m: hasElev ? Math.round(minElev) : null,
+    max_elev_m: hasElev ? Math.round(maxElev) : null,
+    profile, // [{km, elev_m}] downsampled to ~50 points
+    has_time: hasTime,
+    start_time: hasTime ? new Date(firstTime).toISOString() : null,
+    duration_seconds: hasTime ? Math.round((lastTime - firstTime) / 1000) : null,
+    avg_hr: hrCount ? Math.round(hrSum / hrCount) : null,
+    max_hr: hrMax || null,
+  };
+}
+
+function renderGpxAttachments() {
+  const row = $("#gpx-attachments-row");
+  if (!row) return;
+  if (!chatGpxAttachments.length) {
+    row.style.display = "none";
+    row.innerHTML = "";
+    return;
+  }
+  row.style.display = "flex";
+  row.innerHTML = "";
+  for (const g of chatGpxAttachments) {
+    const pill = document.createElement("div");
+    pill.className = "gpx-pill" + (g._error ? " error" : "");
+    if (g._error) {
+      pill.innerHTML = `
+        <span class="gpx-name" title="${g.filename}">${g.filename}</span>
+        <span class="gpx-meta">— ${g._error}</span>
+        <button type="button" data-id="${g.id}" aria-label="Remove">×</button>`;
+    } else {
+      const distStr = `${toDist(g.distance_km).toFixed(2)} ${distUnit()}`;
+      const gainStr = g.has_elevation
+        ? ` · +${distUnit() === "mi" ? Math.round(g.elevation_gain_m * 3.28084) + "ft" : g.elevation_gain_m + "m"}`
+        : "";
+      pill.innerHTML = `
+        <span class="gpx-name" title="${g.display_name} (${g.filename})">${g.display_name}</span>
+        <span class="gpx-meta">${distStr}${gainStr}${g.has_time ? " · run" : " · course"}</span>
+        <button type="button" data-id="${g.id}" aria-label="Remove">×</button>`;
+    }
+    pill.querySelector("button").addEventListener("click", () => removeGpxAttachment(g.id));
+    row.appendChild(pill);
+  }
+}
+
+function removeGpxAttachment(id) {
+  chatGpxAttachments = chatGpxAttachments.filter(g => g.id !== id);
+  const c = getCurrentConv();
+  if (c) { c.gpx_attachments = chatGpxAttachments.slice(); saveConversations(); serverPutConv(c); }
+  renderGpxAttachments();
+}
+
+async function handleGpxFiles(fileList) {
+  const files = Array.from(fileList || []);
+  for (const file of files) {
+    // Cap at ~5MB per file — a GPX that big is almost certainly noise (and a
+    // long multi-day track), and parsing it would just bloat localStorage.
+    if (file.size > 5 * 1024 * 1024) {
+      chatGpxAttachments.push({ id: `gpx-err-${Date.now()}-${Math.random()}`, filename: file.name, _error: "file too large (>5MB)" });
+      continue;
+    }
+    try {
+      const text = await file.text();
+      const parsed = parseGpx(text, file.name);
+      chatGpxAttachments.push(parsed);
+    } catch (e) {
+      chatGpxAttachments.push({ id: `gpx-err-${Date.now()}-${Math.random()}`, filename: file.name, _error: e.message || "parse error" });
+    }
+  }
+  // Persist only successfully parsed attachments; error pills are transient
+  // (visible in the UI for this session so the user knows the upload failed,
+  // but not worth round-tripping to disk).
+  const c = getCurrentConv();
+  if (c) { c.gpx_attachments = chatGpxAttachments.filter(g => !g._error); saveConversations(); serverPutConv(c); }
+  renderGpxAttachments();
+}
+
+// Strip transient error pills before sending to backend / persisting to server.
+function gpxForPrompt() {
+  return chatGpxAttachments.filter(g => !g._error);
+}
+
+// ----- Coach Chat -----
+
+// Per-activity lap data cache. Keyed by activity_id; values are promises so
+// concurrent callers share a single in-flight fetch. Lives for the page
+// session — refining a conversation re-uses cached laps for free.
+const lapCache = new Map();
+
+function _classifyLapType(t) {
+  const s = String(t || "").toUpperCase();
+  if (s === "WARMUP") return "warmup";
+  if (s === "COOLDOWN") return "cooldown";
+  if (s === "REST" || s === "RECOVERY") return "recovery";
+  if (s === "ACTIVE" || s === "INTERVAL") return "active";
+  return "other";
+}
+
+async function fetchLapsForActivity(activityId) {
+  if (!activityId) return null;
+  if (lapCache.has(activityId)) return lapCache.get(activityId);
+  const p = (async () => {
+    let lapDTOs;
+    try {
+      const r = await fetch(`${BACKEND}/activity/${encodeURIComponent(activityId)}`);
+      if (!r.ok) return null;
+      const data = await r.json();
+      lapDTOs = data?.splits?.lapDTOs || [];
+    } catch (_) {
+      return null;
+    }
+    // Single-lap runs (most easy runs) — activity-level avg pace already tells
+    // the whole story, no point inflating the prompt.
+    if (lapDTOs.length <= 1) return null;
+
+    const dKey = `dist_${distUnit()}`;
+    const pKey = `pace_min_per_${distUnit()}`;
+    const laps = lapDTOs.map((lap, i) => {
+      const distKm = (lap.distance || 0) / 1000;
+      const dur = lap.duration || 0;
+      const paceKm = distKm > 0 ? (dur / 60) / distKm : null;
+      const out = {
+        i: i + 1,
+        type: _classifyLapType(lap.intensityType),
+        [dKey]: Number(toDist(distKm).toFixed(3)),
+        duration_s: Math.round(dur),
+        [pKey]: paceKm != null ? Number(toPace(paceKm).toFixed(3)) : null,
+      };
+      if (lap.averageHR != null) out.avg_hr = Math.round(lap.averageHR);
+      if (lap.maxHR != null) out.max_hr = Math.round(lap.maxHR);
+      if (lap.elevationGain != null) out.elev_gain_m = Number(lap.elevationGain.toFixed(1));
+      return out;
+    });
+
+    // De-noised workout pace: aggregate the ACTIVE laps only so the coach has
+    // the "real" interval/tempo pace without warmup/cooldown/recovery drag.
+    const active = lapDTOs.filter(l => {
+      const t = String(l.intensityType || "").toUpperCase();
+      return t === "ACTIVE" || t === "INTERVAL";
+    });
+    let active_laps_summary = null;
+    if (active.length) {
+      let totDistM = 0, totDurS = 0, hrSum = 0, hrDur = 0, maxHR = 0;
+      for (const l of active) {
+        totDistM += l.distance || 0;
+        totDurS += l.duration || 0;
+        if (l.averageHR && l.duration) { hrSum += l.averageHR * l.duration; hrDur += l.duration; }
+        if (l.maxHR && l.maxHR > maxHR) maxHR = l.maxHR;
+      }
+      const totDistKm = totDistM / 1000;
+      const paceKm = totDistKm > 0 ? (totDurS / 60) / totDistKm : null;
+      active_laps_summary = {
+        active_lap_count: active.length,
+        [`total_${distUnit()}`]: Number(toDist(totDistKm).toFixed(3)),
+        [pKey]: paceKm != null ? Number(toPace(paceKm).toFixed(3)) : null,
+        avg_hr: hrDur ? Math.round(hrSum / hrDur) : null,
+        max_hr: maxHR || null,
+      };
+    }
+    return { laps, active_laps_summary };
+  })();
+  lapCache.set(activityId, p);
+  return p;
+}
+
+// Run async fn over items with bounded concurrency, to avoid hammering Garmin
+// with ~20 parallel /activity/<id> fetches on first send of a conversation.
+async function _mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let i = 0;
+  const workers = Array(Math.min(limit, items.length || 1)).fill(0).map(async () => {
+    while (true) {
+      const j = i++;
+      if (j >= items.length) return;
+      out[j] = await fn(items[j], j);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function buildSystemPrompt() {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - 90 * 86400000);
+  const recent = activities.filter(a => a.date && new Date(a.date) >= cutoff);
+  const lifetime = lifetimeStats();
+  const weeks = weeklyAggregates().slice(-12);
+
+  const dKey = `dist_${distUnit()}`;
+  const pKey = `pace_min_per_${distUnit()}`;
+
+  const recentCompact = recent.slice(0, 60).map(a => ({
+    date: a.date,
+    activity_id: a.activity_id,
+    [dKey]: toDist(a.distance_km),
+    [pKey]: toPace(a.avg_pace_min_km),
+    avg_hr: a.avg_hr,
+    max_hr: a.max_hr,
+    user_label: a.title,
+  }));
+
+  // Auto-attach lap data for runs in the last 14 days so general prompts like
+  // "analyze my runs this past week" actually see interval/tempo structure
+  // instead of just blended averages. Cached after first fetch.
+  const cutoff14 = new Date(now.getTime() - 14 * 86400000);
+  const recentIdsForLaps = recentCompact
+    .filter(r => r.activity_id && r.date && new Date(r.date) >= cutoff14)
+    .map(r => r.activity_id);
+  const lapResults14 = await _mapLimit(recentIdsForLaps, 4, fetchLapsForActivity);
+  const lapById = new Map();
+  recentIdsForLaps.forEach((id, i) => { if (lapResults14[i]) lapById.set(id, lapResults14[i]); });
+  for (const r of recentCompact) {
+    if (r.activity_id && lapById.has(r.activity_id)) {
+      const L = lapById.get(r.activity_id);
+      r.laps = L.laps;
+      if (L.active_laps_summary) r.active_laps_summary = L.active_laps_summary;
+    }
+  }
+
+  const summary = {
+    units: { distance: distUnit(), pace: paceUnit() },
+    lifetime: {
+      total_runs: lifetime.totalRuns,
+      [`total_${distUnit()}`]: Number(toDist(lifetime.totalKm).toFixed(1)),
+      [`best_pace_${paceUnit().replace("/", "_per_")}`]: toPace(lifetime.bestPace),
+      avg_hr: lifetime.avgHR ? Math.round(lifetime.avgHR) : null,
+    },
+    last_12_weeks: weeks.map(w => ({
+      week_start: w.weekStart,
+      [dKey]: Number(toDist(w.km).toFixed(2)),
+      [pKey]: w.paceCount ? Number(toPace(w.paceSum / w.paceCount).toFixed(3)) : null,
+      avg_hr: w.hrCount ? Math.round(w.hrSum / w.hrCount) : null,
+    })),
+    last_90_days_runs: recentCompact,
+  };
+
+  const gpxAttachments = gpxForPrompt();
+  if (gpxAttachments.length) {
+    // Emit in chosen display units so the coach speaks the same language as
+    // the rest of the prompt. Elevation stays in meters/feet — distinct from
+    // distance — so the coach knows the difference.
+    const elevFt = distUnit() === "mi";
+    summary.gpx_attachments = gpxAttachments.map(g => {
+      const out = {
+        display_name: g.display_name,
+        filename: g.filename,
+        kind: g.kind,
+        [`distance_${distUnit()}`]: Number(toDist(g.distance_km).toFixed(3)),
+        point_count: g.point_count,
+        has_time: g.has_time,
+      };
+      if (g.has_elevation) {
+        const conv = v => elevFt ? Math.round(v * 3.28084) : Math.round(v);
+        out.elevation_units = elevFt ? "ft" : "m";
+        out.elevation_gain = conv(g.elevation_gain_m);
+        out.elevation_loss = conv(g.elevation_loss_m);
+        out.min_elev = conv(g.min_elev_m);
+        out.max_elev = conv(g.max_elev_m);
+        out.profile = g.profile.map(p => ({
+          [distUnit()]: Number(toDist(p.km).toFixed(3)),
+          elev: elevFt ? Math.round(p.elev_m * 3.28084) : Math.round(p.elev_m),
+        }));
+      }
+      if (g.has_time) {
+        const distKm = g.distance_km;
+        const paceKm = distKm > 0 ? (g.duration_seconds / 60) / distKm : null;
+        out.start_time = g.start_time;
+        out.duration_seconds = g.duration_seconds;
+        if (paceKm != null) out[`avg_pace_min_per_${distUnit()}`] = Number(toPace(paceKm).toFixed(3));
+      }
+      if (g.avg_hr) out.avg_hr = g.avg_hr;
+      if (g.max_hr) out.max_hr = g.max_hr;
+      return out;
+    });
+  }
+
+  if (chatSelectedRuns.length) {
+    const focusIds = chatSelectedRuns.filter(id => activities.find(x => x.activity_id === id));
+    const focusLaps = await _mapLimit(focusIds, 4, fetchLapsForActivity);
+    summary.focus_runs = focusIds.map((id, i) => {
+      const a = activities.find(x => x.activity_id === id);
+      const out = {
+        activity_id: a.activity_id,
+        date: a.date,
+        [dKey]: toDist(a.distance_km),
+        duration_seconds: a.duration_seconds,
+        [pKey]: toPace(a.avg_pace_min_km),
+        avg_hr: a.avg_hr,
+        max_hr: a.max_hr,
+        avg_cadence: a.avg_cadence,
+        elevation_gain_m: a.elevation_gain_m,
+        // `user_label` is the run's display name (e.g. "5K @ 4:30 pace").
+        // It is user-typed metadata, NOT measured data — see system instructions.
+        user_label: a.title,
+      };
+      const L = focusLaps[i];
+      if (L) {
+        out.laps = L.laps;
+        if (L.active_laps_summary) out.active_laps_summary = L.active_laps_summary;
+      }
+      return out;
+    });
+  }
+
+  return [
+    "You are an elite running coach specializing in speed improvement for 5K and half-marathon distances.",
+    "Your athlete is training for faster times. Be data-driven: cite specific paces, distances, weeks, and trends from the data below.",
+    "Give actionable, concrete advice. When you write a plan, structure it by week with session types (easy, threshold, intervals, long run).",
+    `Use min:sec/${distUnit()} pace notation and ${distUnit()} for distance throughout your response. Be honest if data is sparse.`,
+    "",
+    "DATA-INTEGRITY RULES (CRITICAL):",
+    "- The `user_label` field on any run is a free-text label the athlete typed in their watch or Garmin. It often contains aspirational, planned, or route-name text (e.g. '5K @ 4:30 pace', 'tempo 8x400', 'easy recovery') and is NOT a measurement.",
+    "- NEVER infer how a run went from `user_label`. The athlete may have labeled a run '4:30 pace' but actually run it at 5:10. Trust ONLY the numeric fields: distance, duration, avg/max HR, avg pace, cadence, elevation.",
+    "- When discussing a run, lead with the measured pace/HR/duration. You may mention `user_label` once as context (e.g. 'this was labeled as a tempo workout but the data shows...') but never as the basis of analysis.",
+    "- If `user_label` and the measured data disagree (e.g. label says '4:30 pace' but avg pace is 5:15), call that out explicitly.",
+    "",
+    "LAP-LEVEL DATA (CRITICAL FOR WORKOUT ANALYSIS):",
+    "- Runs may include a `laps` array (per-lap distance, duration, pace, HR, and a `type` field: warmup / active / recovery / cooldown / other) plus an `active_laps_summary` aggregate across just the ACTIVE laps.",
+    "- The activity-level `avg_pace` BLENDS warmup, recovery, and cooldown laps with the working portion — for any structured workout (intervals, tempo, fartlek) it understates the true workout pace. When lap data is present, use it.",
+    "- For quality sessions, base your analysis on `active_laps_summary` and the per-active-lap paces, NOT the activity average. Use warmup/cooldown/recovery laps only for secondary signals (e.g. easy-pace drift over the session, HR recovery between intervals, pacing consistency rep-to-rep).",
+    "- For easy runs and long runs (no `laps` array, or all laps the same `type`), the activity-level avg pace is fine.",
+    "- When citing a workout's pace, prefer the active-lap pace (and note the structure, e.g. '6×800m at 3:35/km avg, activity avg was 4:20/km because of warmup + recovery').",
+    chatSelectedRuns.length
+      ? "- The JSON contains a `focus_runs` array — runs the athlete explicitly flagged for this turn. These are the priority: discuss each one explicitly (by date) before any broader takeaways, and lean on lap-level data when available."
+      : "",
+    chatSelectedRuns.length
+      ? "- IMPORTANT: `focus_runs` may include runs OUTSIDE the 90-day window covered by `last_90_days_runs`. Treat `focus_runs` as authoritative data for those runs. Never claim a focus run is missing just because it isn't in `last_90_days_runs`."
+      : "",
+    "",
+    gpxAttachments.length
+      ? "GPX ATTACHMENTS (CRITICAL):"
+      : "",
+    gpxAttachments.length
+      ? "- The JSON contains a `gpx_attachments` array — files the athlete uploaded for this conversation. Each item has `kind: \"track\"` (a recorded run, with times/HR if present) or `kind: \"route\"` (a planned course, no time data — just geography and elevation)."
+      : "",
+    gpxAttachments.length
+      ? "- For routes: use `elevation_gain/loss`, `min_elev/max_elev`, and the `profile` array (distance-vs-elevation samples) to reason about hill placement, course difficulty, and pacing strategy. Note where the climbs and descents fall along the route, not just totals."
+      : "",
+    gpxAttachments.length
+      ? "- For tracks (kind=\"track\"): treat these like a run that wasn't in the main activity history. Use the duration, avg pace, HR, and elevation profile to analyze the effort. Reference `display_name` and `start_time` so the athlete knows which run you mean."
+      : "",
+    gpxAttachments.length ? "" : "",
+    chatSelectedRuns.length
+      ? "ATHLETE ACTIVITY DATA (JSON) — see `focus_runs` first; it may contain runs older than 90 days:"
+      : "ATHLETE ACTIVITY DATA (JSON):",
+    JSON.stringify(summary),
+    trainingPlan ? `\n\nCURRENT TRAINING PLAN (Claude generated this previously — refine/modify when asked):\n${trainingPlan}` : "",
+  ].join("\n");
+}
+
+function renderMarkdown(text) {
+  if (typeof marked === "undefined") return text;
+  try { return marked.parse(text, { gfm: true, breaks: true }); }
+  catch (_) { return text; }
+}
+
+// ----- Daily brief -----
+let wellnessCache = null;
+let briefInFlight = false;
+let garminRaces = []; // races pulled from Garmin Connect calendar
+let garminRacesLoaded = false;
+let garminRacesPromise = null;
+
+function todayISO() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+async function loadWellness() {
+  try {
+    const r = await fetch(`${BACKEND}/wellness?days=7`);
+    if (!r.ok) return null;
+    return await r.json();
+  } catch (_) {
+    return null;
+  }
+}
+
+async function loadGarminRaces() {
+  try {
+    const r = await fetch(`${BACKEND}/upcoming_races?months=12`);
+    if (!r.ok) return [];
+    const data = await r.json();
+    return data.races || [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function ensureGarminRacesLoaded() {
+  if (garminRacesLoaded) return Promise.resolve(garminRaces);
+  if (!garminRacesPromise) {
+    garminRacesPromise = loadGarminRaces().then(races => {
+      garminRaces = races;
+      garminRacesLoaded = true;
+      return races;
+    });
+  }
+  return garminRacesPromise;
+}
+
+function upcomingRaces() {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const fromPlans = plans
+    .filter(p => p.race_date)
+    .map(p => {
+      const d = new Date(p.race_date + "T00:00:00");
+      return {
+        race_date: p.race_date,
+        days_out: Math.round((d - today) / 86400000),
+        distance_km: p.race_distance_km || null,
+        label: p.mode === "freeform" ? (p.label || "Custom plan") : null,
+        goal_time_seconds: p.goal_time_seconds || null,
+      };
+    });
+  const fromGarmin = (garminRaces || []).map(r => {
+    const d = new Date(r.date + "T00:00:00");
+    return {
+      race_date: r.date,
+      days_out: Math.round((d - today) / 86400000),
+      distance_km: r.distance_m ? r.distance_m / 1000 : null,
+      label: r.title || "Race",
+      goal_time_seconds: null,
+    };
+  });
+  const seen = new Set();
+  return [...fromPlans, ...fromGarmin]
+    .filter(r => r.days_out >= 0)
+    .filter(r => {
+      const key = `${r.race_date}|${r.label || r.distance_km || ""}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => a.days_out - b.days_out)
+    .slice(0, 5);
+}
+
+async function ensureWellnessForRaces() {
+  if (wellnessCache !== null) { renderUpcomingRaces(); return; }
+  try {
+    wellnessCache = await loadWellness();
+  } catch (_) {
+    return;
+  }
+  renderUpcomingRaces();
+}
+
+function predictionForDistance(distKm, preds) {
+  if (!distKm || !preds) return null;
+  const targets = [
+    { key: "time_5k",       km: 5 },
+    { key: "time_10k",      km: 10 },
+    { key: "time_half",     km: 21.0975 },
+    { key: "time_marathon", km: 42.195 },
+  ];
+  // Match within 10% of a standard distance — Garmin only predicts these four.
+  for (const t of targets) {
+    if (Math.abs(distKm - t.km) / t.km <= 0.10) {
+      const sec = preds[t.key];
+      return (typeof sec === "number" && sec > 0) ? sec : null;
+    }
+  }
+  return null;
+}
+
+function renderUpcomingRaces() {
+  const el = $("#races-body");
+  if (!el) return;
+  const races = upcomingRaces();
+  if (!races.length) {
+    el.innerHTML = `<div class="race-empty">No upcoming races. Add one from the Training Plans tab.</div>`;
+    return;
+  }
+  const preds = wellnessCache?.race_predictions || null;
+  el.innerHTML = `<div class="race-grid">` + races.map(r => {
+    const title = r.distance_km ? planLabel(r.distance_km) : (r.label || "Race");
+    const countdown = r.days_out === 0 ? "Race day!"
+      : r.days_out === 1 ? "1 day"
+      : `${r.days_out} days`;
+    const cls = r.days_out === 0 ? "today" : r.days_out <= 14 ? "soon" : "";
+    const goal = r.goal_time_seconds ? `Goal ${formatHMS(r.goal_time_seconds)}` : "";
+    const subLabel = r.label && r.distance_km ? r.label : "";
+    const predSec = predictionForDistance(r.distance_km, preds);
+    const predicted = predSec ? `Predicted ${formatHMS(predSec)}` : "";
+    return `
+      <div class="race-card">
+        <div class="race-title">${title}</div>
+        <div class="race-date">${r.race_date}</div>
+        <div class="race-countdown ${cls}">${countdown}</div>
+        ${goal ? `<div class="race-meta">${goal}</div>` : ""}
+        ${predicted ? `<div class="race-meta">${predicted}</div>` : ""}
+        ${subLabel ? `<div class="race-meta">${subLabel}</div>` : ""}
+      </div>`;
+  }).join("") + `</div>`;
+}
+
+function buildPlanChatExcerpt(coachPlanCtx) {
+  // Pull the last ~20 turns of the conversation that produced the active
+  // training plan, truncating each turn so the whole excerpt stays under
+  // ~5 KB. Returns null if no plan/conv is available.
+  if (!coachPlanCtx || !coachPlanCtx.conv) return null;
+  const msgs = coachPlanCtx.conv.messages || [];
+  if (!msgs.length) return null;
+  const tail = msgs.slice(-20).map(m => ({
+    role: m.role,
+    content: (m.content || "").slice(0, 500),
+  }));
+  return {
+    conv_title: coachPlanCtx.conv.title || "",
+    plan_captured_at: coachPlanCtx.plan?.captured_at || null,
+    turns: tail,
+  };
+}
+
+function buildBriefPrompt(wellness, coachPlanCtx) {
+  const dKey = `dist_${distUnit()}`;
+  const pKey = `pace_min_per_${distUnit()}`;
+  const today = new Date();
+  const cutoff14 = new Date(today.getTime() - 14 * 86400000);
+  const recent = activities
+    .filter(a => a.date && new Date(a.date) >= cutoff14)
+    .slice(0, 20)
+    .map(a => ({
+      date: a.date,
+      [dKey]: toDist(a.distance_km),
+      [pKey]: toPace(a.avg_pace_min_km),
+      avg_hr: a.avg_hr,
+      max_hr: a.max_hr,
+      user_label: a.title,
+    }));
+
+  const weeks = weeklyAggregates().slice(-4).map(w => ({
+    week_start: w.weekStart,
+    [dKey]: Number(toDist(w.km).toFixed(2)),
+    [pKey]: w.paceCount ? Number(toPace(w.paceSum / w.paceCount).toFixed(3)) : null,
+    avg_hr: w.hrCount ? Math.round(w.hrSum / w.hrCount) : null,
+  }));
+
+  const planText = coachPlanCtx?.plan?.text || trainingPlan || "";
+  const preds = wellness?.race_predictions || null;
+  const races = upcomingRaces().map(r => {
+    const predSec = predictionForDistance(r.distance_km, preds);
+    return {
+      race_date: r.race_date,
+      days_out: r.days_out,
+      distance_km: r.distance_km,
+      label: r.label,
+      goal_time_seconds: r.goal_time_seconds,
+      garmin_predicted_seconds: predSec,
+    };
+  });
+  const payload = {
+    today: todayISO(),
+    units: { distance: distUnit(), pace: paceUnit() },
+    last_4_weeks: weeks,
+    last_14_days_runs: recent,
+    wellness_last_7_days: wellness?.days || [],
+    garmin_race_predictions: wellness?.race_predictions || null,
+    garmin_training_status: wellness?.training_status || null,
+    upcoming_races: races,
+    current_training_plan_excerpt: planText ? planText.slice(0, 2000) : null,
+    plan_chat_excerpt: buildPlanChatExcerpt(coachPlanCtx),
+  };
+
+  const system = [
+    "You are an elite running coach producing a concise daily brief for the athlete's dashboard.",
+    "Output strict Markdown as 2–4 bullets of insights. No headings, no other sections.",
+    "",
+    "STRICT RULES:",
+    "- Keep the entire brief under 140 words. Be punchy, specific, and data-driven.",
+    "- Insights connect recent run performances to sleep / HRV / training-readiness trends. Cite specific numbers (paces, HR, hours of sleep, HRV ms). Flag any concerning trend (rising HR at same pace, HRV below baseline, sleep debt).",
+    "- If 'upcoming_races' is non-empty, frame the brief around the nearest race: is training on track for the goal/predicted time, is more recovery needed, is more intensity needed, is it taper time, etc. Reference the race by distance and days_out (e.g. 'half marathon in 23 days'). Compare recent paces/volume to what the race demands. If a goal_time_seconds is set, judge readiness against it; otherwise use garmin_predicted_seconds as the benchmark.",
+    "- Tailor advice to where the athlete is in the cycle: >8 weeks out → base/build emphasis; 3–8 weeks out → race-specific work; ≤2 weeks → taper, freshness, no fitness gains left to chase.",
+    "- If 'upcoming_races' is empty, give general fitness-trend insights instead.",
+    "- Distances in " + distUnit() + ", paces as min:sec/" + distUnit() + ".",
+    "- Never fabricate data. If sleep/HRV is missing for most days, say so briefly and proceed with run-only analysis.",
+    "- Do not prescribe a specific workout of the day — give directional guidance (e.g. 'prioritize an easy day', 'a threshold session is overdue') rather than 'run 6×800m at 3:45'.",
+    "- If ATHLETE CONTEXT contains 'plan_chat_excerpt', treat it as durable preferences/constraints the athlete shared with the coach (e.g. injuries, goal race, schedule). Use it to frame insights without quoting the chat back at them.",
+    "- No preamble, no closing remarks, no emojis.",
+    "",
+    "ATHLETE CONTEXT (JSON):",
+    JSON.stringify(payload),
+  ].join("\n");
+
+  return system;
+}
+
+function setBriefMeta(text) {
+  const m = $("#brief-meta");
+  if (m) m.textContent = text;
+}
+
+function renderBriefMarkdown(text, opts = {}) {
+  const el = $("#brief-body");
+  if (!el) return;
+  el.classList.toggle("brief-loading", !!opts.loading);
+  el.innerHTML = text ? renderMarkdown(text) : `<div class="brief-empty">${opts.empty || "No brief yet."}</div>`;
+}
+
+function loadStoredBrief() {
+  try {
+    const raw = localStorage.getItem(BRIEF_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed.date !== todayISO()) return null;
+    return parsed;
+  } catch (_) { return null; }
+}
+
+function saveBrief(text) {
+  try {
+    localStorage.setItem(BRIEF_KEY, JSON.stringify({
+      date: todayISO(),
+      generated_at: new Date().toISOString(),
+      text,
+    }));
+  } catch (_) { /* ignore */ }
+}
+
+async function generateBrief(force = false) {
+  if (briefInFlight) return;
+  const btn = $("#brief-refresh-btn");
+
+  if (!force) {
+    const cached = loadStoredBrief();
+    if (cached) {
+      renderBriefMarkdown(cached.text);
+      const when = new Date(cached.generated_at);
+      setBriefMeta(`generated ${when.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+      return;
+    }
+  }
+
+  if (!activities.length) {
+    renderBriefMarkdown("", { empty: "Need run data to generate a brief." });
+    setBriefMeta("");
+    return;
+  }
+
+  briefInFlight = true;
+  if (btn) btn.disabled = true;
+  setBriefMeta("thinking…");
+  renderBriefMarkdown("", { loading: true, empty: "Generating today's brief…" });
+
+  if (wellnessCache === null) {
+    wellnessCache = await loadWellness();
+  }
+  await ensureGarminRacesLoaded();
+  const coachPlanCtx = await loadCoachPlanContext();
+
+  try {
+    const body = {
+      model: coachModel,
+      system: buildBriefPrompt(wellnessCache, coachPlanCtx),
+      messages: [{
+        role: "user",
+        content: "Produce today's brief now. Follow the format exactly.",
+      }],
+    };
+    const r = await fetch(`${BACKEND}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "text/event-stream" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok || !r.body) {
+      renderBriefMarkdown("", { empty: `Brief unavailable (HTTP ${r.status}).` });
+      setBriefMeta("");
+      return;
+    }
+
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let full = "";
+    let streamError = null;
+    let done = false;
+
+    const el = $("#brief-body");
+    el.classList.add("brief-loading");
+    el.innerHTML = "";
+
+    while (!done) {
+      const { value, done: rdDone } = await reader.read();
+      if (rdDone) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const rawEvent = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLine = rawEvent.split("\n").find(l => l.startsWith("data: "));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(6);
+        if (payload === "[DONE]") { done = true; break; }
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.error) { streamError = evt.error; continue; }
+          if (evt.text) {
+            full += evt.text;
+            el.innerHTML = renderMarkdown(full);
+          }
+        } catch (_) { /* ignore */ }
+      }
+    }
+
+    el.classList.remove("brief-loading");
+
+    if (!full) {
+      renderBriefMarkdown("", { empty: streamError ? `Brief error: ${String(streamError).slice(0, 200)}` : "No brief generated." });
+      setBriefMeta("");
+      return;
+    }
+
+    saveBrief(full);
+    setBriefMeta(`generated ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`);
+  } catch (e) {
+    renderBriefMarkdown("", { empty: "Brief network error: " + e.message });
+    setBriefMeta("");
+  } finally {
+    briefInFlight = false;
+    if (btn) btn.disabled = false;
+  }
+}
+
+function wireBriefUI() {
+  const btn = $("#brief-refresh-btn");
+  if (!btn) return;
+  btn.addEventListener("click", () => {
+    wellnessCache = null;
+    try { localStorage.removeItem(BRIEF_KEY); } catch (_) {}
+    generateBrief(true);
+  });
+}
+
+function appendMessage(role, content) {
+  const div = document.createElement("div");
+  if (role === "assistant") {
+    div.className = "msg assistant markdown";
+    div.innerHTML = renderMarkdown(content);
+  } else {
+    div.className = "msg " + role;
+    div.textContent = content;
+  }
+  $("#messages").appendChild(div);
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+  return div;
+}
+
+function appendLoading() {
+  const div = document.createElement("div");
+  div.className = "msg assistant loading";
+  div.textContent = "thinking…";
+  div.id = "loading-msg";
+  $("#messages").appendChild(div);
+  $("#messages").scrollTop = $("#messages").scrollHeight;
+}
+
+function removeLoading() {
+  const el = document.getElementById("loading-msg");
+  if (el) el.remove();
+}
+
+async function sendToClaude(userText) {
+  if (!activities.length) { appendMessage("system", "No activity data loaded — start the backend or wait for cache."); return; }
+
+  chatHistory.push({ role: "user", content: userText });
+  touchCurrentConv();
+  renderConversationList();
+  appendMessage("user", userText);
+  appendLoading();
+
+  let assistantEl = null;
+  let fullText = "";
+
+  try {
+    const body = {
+      model: coachModel,
+      system: await buildSystemPrompt(),
+      messages: chatHistory.map(m => ({ role: m.role, content: m.content })),
+    };
+    // Drop the chat-tray selection once it's baked into the system prompt —
+    // the model has the runs now, and follow-ups in this chat can reference
+    // them from prior turns rather than re-shipping the same focus payload.
+    if (chatSelectedRuns.length) {
+      chatSelectedRuns = [];
+      const c = getCurrentConv();
+      if (c) { c.focus_runs = []; saveConversations(); }
+      renderChatTray();
+      refreshChatAddButtons();
+      refreshModalChatButton();
+    }
+    const r = await fetch(`${BACKEND}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "text/event-stream" },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok || !r.body) {
+      removeLoading();
+      const errText = r.body ? await r.text() : "(no body)";
+      appendMessage("system", `Coach error (${r.status}): ${errText.slice(0, 400)}`);
+      return;
+    }
+
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let streamError = null;
+    let done = false;
+
+    while (!done) {
+      const { value, done: rdDone } = await reader.read();
+      if (rdDone) break;
+      buf += decoder.decode(value, { stream: true });
+
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const rawEvent = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLine = rawEvent.split("\n").find(l => l.startsWith("data: "));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(6);
+        if (payload === "[DONE]") { done = true; break; }
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.error) { streamError = evt.error; continue; }
+          if (evt.text) {
+            if (!assistantEl) {
+              removeLoading();
+              assistantEl = document.createElement("div");
+              assistantEl.className = "msg assistant markdown";
+              $("#messages").appendChild(assistantEl);
+            }
+            fullText += evt.text;
+            assistantEl.innerHTML = renderMarkdown(fullText);
+            $("#messages").scrollTop = $("#messages").scrollHeight;
+          }
+        } catch (_) { /* ignore malformed line */ }
+      }
+    }
+
+    removeLoading();
+    if (streamError && !fullText) {
+      appendMessage("system", `Coach error: ${String(streamError).slice(0, 400)}`);
+      return;
+    }
+    if (!fullText) {
+      appendMessage("system", "Coach returned no text.");
+      return;
+    }
+
+    chatHistory.push({ role: "assistant", content: fullText });
+    touchCurrentConv();
+    renderConversationList();
+
+    if (/week\s*1/i.test(fullText) && /(easy|threshold|interval|long)/i.test(fullText)) {
+      trainingPlan = fullText;
+      localStorage.setItem(PLAN_KEY, trainingPlan);
+      serverPutCoachPlan(trainingPlan, currentConvId);
+      appendMessage("system", "Training plan captured — it will be included in future coach context.");
+    }
+  } catch (e) {
+    removeLoading();
+    appendMessage("system", "Network error: " + e.message);
+  }
+}
+
+// ----- Conversations -----
+function newConvObject(title = "New chat", messages = []) {
+  const now = new Date().toISOString();
+  return {
+    id: `conv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    title,
+    created_at: now,
+    updated_at: now,
+    messages: messages.slice(),
+    focus_runs: [],
+    gpx_attachments: [],
+  };
+}
+
+function getCurrentConv() {
+  return conversations.find(c => c.id === currentConvId) || null;
+}
+
+function saveConversations() {
+  localStorage.setItem(CONVS_KEY, JSON.stringify({
+    currentId: currentConvId,
+    conversations,
+  }));
+  serverPutState();
+}
+
+// ----- Server-side conversation sync (fire-and-forget) -----
+// localStorage remains a write-through cache so the UI keeps working when
+// the backend is offline; these calls just keep the server's chat.db in
+// sync when it is reachable.
+async function serverPutState() {
+  try {
+    await fetch(`${BACKEND}/state`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ currentId: currentConvId }),
+    });
+  } catch (_) { /* offline — localStorage still authoritative */ }
+}
+
+async function serverPutConv(conv) {
+  if (!conv) return;
+  try {
+    await fetch(`${BACKEND}/conversations/${encodeURIComponent(conv.id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: conv.title,
+        created_at: conv.created_at,
+        updated_at: conv.updated_at,
+        messages: conv.messages,
+        focus_runs: conv.focus_runs,
+        gpx_attachments: conv.gpx_attachments || [],
+      }),
+    });
+  } catch (_) { /* offline */ }
+}
+
+async function serverPutCoachPlan(text, convId) {
+  try {
+    await fetch(`${BACKEND}/coach_plan`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, conv_id: convId || null }),
+    });
+  } catch (_) { /* offline */ }
+}
+
+async function loadCoachPlanContext() {
+  try {
+    const r = await fetch(`${BACKEND}/coach_plan`);
+    if (!r.ok) return null;
+    const data = await r.json();
+    if (!data || !data.plan) return null;
+    return data; // { plan: {text, conv_id, captured_at}, conv: {id, title, messages} | null }
+  } catch (_) {
+    return null;
+  }
+}
+
+async function serverDeleteConv(id) {
+  try {
+    await fetch(`${BACKEND}/conversations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+  } catch (_) { /* offline */ }
+}
+
+async function hydrateConversationsFromServer() {
+  let data;
+  try {
+    const r = await fetch(`${BACKEND}/conversations`);
+    if (!r.ok) return;
+    data = await r.json();
+  } catch (_) {
+    return; // backend offline — keep localStorage state
+  }
+  const serverConvs = Array.isArray(data.conversations) ? data.conversations : [];
+  const localHasContent = conversations.some(c => (c.messages || []).length > 0);
+
+  if (serverConvs.length === 0 && localHasContent) {
+    // First run after upgrade: push local history up to the server.
+    for (const c of conversations) await serverPutConv(c);
+    if (currentConvId) await serverPutState();
+    return;
+  }
+  if (serverConvs.length === 0) return;
+
+  conversations = serverConvs.map(c => ({
+    id: c.id,
+    title: c.title || "New chat",
+    created_at: c.created_at || new Date().toISOString(),
+    updated_at: c.updated_at || new Date().toISOString(),
+    messages: Array.isArray(c.messages) ? c.messages : [],
+    focus_runs: Array.isArray(c.focus_runs) ? c.focus_runs : [],
+    gpx_attachments: Array.isArray(c.gpx_attachments) ? c.gpx_attachments : [],
+  }));
+  if (data.currentId && conversations.some(c => c.id === data.currentId)) {
+    currentConvId = data.currentId;
+  } else {
+    currentConvId = conversations[0].id;
+  }
+  localStorage.setItem(CONVS_KEY, JSON.stringify({
+    currentId: currentConvId,
+    conversations,
+  }));
+  loadCurrentConvIntoUI();
+}
+
+function touchCurrentConv() {
+  const c = getCurrentConv();
+  if (!c) return;
+  c.messages = chatHistory.slice();
+  c.focus_runs = chatSelectedRuns.slice();
+  c.gpx_attachments = chatGpxAttachments.slice();
+  c.updated_at = new Date().toISOString();
+  if ((c.title === "New chat" || !c.title) && chatHistory.length) {
+    const firstUser = chatHistory.find(m => m.role === "user");
+    if (firstUser) c.title = firstUser.content.replace(/\s+/g, " ").trim().slice(0, 48);
+  }
+  saveConversations();
+  serverPutConv(c);
+}
+
+function loadConversationsFromStorage() {
+  try {
+    const raw = localStorage.getItem(CONVS_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      conversations = Array.isArray(data.conversations) ? data.conversations : [];
+      currentConvId = data.currentId || null;
+    }
+  } catch (_) { conversations = []; currentConvId = null; }
+
+  // Migrate legacy single-chat storage.
+  if (!conversations.length) {
+    const legacy = localStorage.getItem(CHAT_KEY);
+    if (legacy) {
+      try {
+        const msgs = JSON.parse(legacy);
+        if (Array.isArray(msgs) && msgs.length) {
+          const firstUser = msgs.find(m => m.role === "user");
+          const title = firstUser
+            ? firstUser.content.replace(/\s+/g, " ").trim().slice(0, 48)
+            : "Previous chat";
+          conversations.push(newConvObject(title, msgs));
+        }
+      } catch (_) { /* ignore */ }
+    }
+  }
+
+  if (!conversations.length) {
+    conversations.push(newConvObject("New chat"));
+  }
+  if (!currentConvId || !conversations.some(c => c.id === currentConvId)) {
+    currentConvId = conversations[0].id;
+  }
+  saveConversations();
+}
+
+function loadCurrentConvIntoUI() {
+  const c = getCurrentConv();
+  chatHistory = c ? c.messages.slice() : [];
+  chatSelectedRuns = c ? c.focus_runs.slice() : [];
+  chatGpxAttachments = c && Array.isArray(c.gpx_attachments) ? c.gpx_attachments.slice() : [];
+  $("#messages").innerHTML = "";
+  if (!chatHistory.length) {
+    appendMessage("system", "Coach uses the Anthropic API via the local backend. Ask a question or pick a quick prompt above.");
+  } else {
+    for (const m of chatHistory) appendMessage(m.role, m.content);
+  }
+  renderChatTray();
+  refreshChatAddButtons();
+  renderGpxAttachments();
+  renderConversationList();
+}
+
+function selectConversation(id) {
+  if (id === currentConvId) return;
+  currentConvId = id;
+  saveConversations();
+  loadCurrentConvIntoUI();
+}
+
+function startNewConversation() {
+  const carriedRuns = chatSelectedRuns.slice();
+  const conv = newConvObject("New chat");
+  conv.focus_runs = carriedRuns;
+  conversations.unshift(conv);
+  currentConvId = conv.id;
+  saveConversations();
+  serverPutConv(conv);
+  loadCurrentConvIntoUI();
+  $("#chat-input").focus();
+}
+
+function deleteConversation(id) {
+  conversations = conversations.filter(c => c.id !== id);
+  serverDeleteConv(id);
+  if (currentConvId === id) {
+    if (!conversations.length) {
+      const fresh = newConvObject("New chat");
+      conversations.push(fresh);
+      serverPutConv(fresh);
+    }
+    currentConvId = conversations[0].id;
+    saveConversations();
+    loadCurrentConvIntoUI();
+  } else {
+    saveConversations();
+    renderConversationList();
+  }
+}
+
+function renameConversation(id) {
+  const c = conversations.find(x => x.id === id);
+  if (!c) return;
+  const next = prompt("Rename conversation", c.title || "");
+  if (next == null) return;
+  c.title = next.trim() || "Untitled";
+  c.updated_at = new Date().toISOString();
+  saveConversations();
+  serverPutConv(c);
+  renderConversationList();
+}
+
+function relTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const sec = Math.max(0, (Date.now() - d.getTime()) / 1000);
+  if (sec < 60) return "now";
+  if (sec < 3600) return `${Math.floor(sec / 60)}m`;
+  if (sec < 86400) return `${Math.floor(sec / 3600)}h`;
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}d`;
+  return d.toISOString().slice(5, 10);
+}
+
+function renderConversationList() {
+  const el = $("#conv-list");
+  if (!el) return;
+  const sorted = [...conversations].sort((a, b) =>
+    (b.updated_at || "").localeCompare(a.updated_at || ""));
+  el.innerHTML = sorted.map(c => `
+    <div class="conv-item${c.id === currentConvId ? " active" : ""}" data-conv-id="${c.id}">
+      <div class="conv-title" title="${(c.title || "Untitled").replace(/"/g, "&quot;")}">${c.title || "Untitled"}</div>
+      <span class="conv-when">${relTime(c.updated_at)}</span>
+      <div class="conv-actions">
+        <button data-action="rename" title="Rename">✎</button>
+        <button data-action="delete" class="del" title="Delete">×</button>
+      </div>
+    </div>
+  `).join("");
+  el.querySelectorAll(".conv-item").forEach(item => {
+    const id = item.dataset.convId;
+    item.addEventListener("click", (e) => {
+      if (e.target.closest(".conv-actions")) return;
+      selectConversation(id);
+    });
+    item.querySelector('[data-action="rename"]').addEventListener("click", (e) => {
+      e.stopPropagation();
+      renameConversation(id);
+    });
+    item.querySelector('[data-action="delete"]').addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!confirm("Delete this conversation?")) return;
+      deleteConversation(id);
+    });
+  });
+}
+
+// ----- Chat UI wiring -----
+function loadStoredChat() {
+  trainingPlan = localStorage.getItem(PLAN_KEY) || "";
+  loadConversationsFromStorage();
+  loadCurrentConvIntoUI();
+  $("#model-select").value = coachModel;
+}
+
+$("#unit-toggle").addEventListener("click", () => {
+  units = units === "km" ? "mi" : "km";
+  localStorage.setItem(UNITS_KEY, units);
+  applyUnitLabels();
+  renderAll();
+  renderChatTray();
+});
+
+$("#model-select").addEventListener("change", (e) => {
+  coachModel = e.target.value;
+  localStorage.setItem(MODEL_KEY, coachModel);
+});
+
+$("#new-chat-btn")?.addEventListener("click", startNewConversation);
+
+$("#send").addEventListener("click", () => {
+  const t = $("#chat-input").value.trim();
+  if (!t) return;
+  $("#chat-input").value = "";
+  sendToClaude(t);
+});
+$("#chat-input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); $("#send").click(); }
+});
+document.querySelectorAll("#quick-prompts button").forEach(b => {
+  b.addEventListener("click", () => sendToClaude(b.dataset.prompt));
+});
+
+// GPX uploads — file input is hidden; the +GPX button forwards clicks to it.
+$("#gpx-attach-btn")?.addEventListener("click", () => $("#gpx-file-input").click());
+$("#gpx-file-input")?.addEventListener("change", async (e) => {
+  await handleGpxFiles(e.target.files);
+  e.target.value = ""; // allow re-selecting the same file
+});
+
+// ----- All-runs filters -----
+$("#runs-year")?.addEventListener("change", renderAllRuns);
+$("#runs-month")?.addEventListener("change", renderAllRuns);
+
+// ----- Run modal close -----
+$("#run-modal-close")?.addEventListener("click", closeRunModal);
+$("#run-modal-chat")?.addEventListener("click", () => {
+  if (!currentModalActivityId) return;
+  toggleChatSelection(currentModalActivityId);
+});
+
+// ----- Chat selection tray -----
+$("#chat-tray-clear")?.addEventListener("click", () => {
+  chatSelectedRuns = [];
+  const c = getCurrentConv();
+  if (c) { c.focus_runs = []; saveConversations(); }
+  renderChatTray();
+  refreshChatAddButtons();
+  refreshModalChatButton();
+});
+$("#chat-tray-analyze")?.addEventListener("click", () => {
+  if (!chatSelectedRuns.length) return;
+  const chatTab = document.querySelector('nav.tabs button[data-tab="chat"]');
+  if (chatTab) chatTab.click();
+  const summary = chatSelectedRuns.map(id => {
+    const r = activities.find(a => a.activity_id === id);
+    if (!r) return "";
+    return `${r.date} (${fmt2(toDist(r.distance_km))}${distUnit()} @ ${paceLabel(toPace(r.avg_pace_min_km))}/${distUnit()})`;
+  }).filter(Boolean).join(", ");
+  const input = $("#chat-input");
+  input.value = `Analyze these specific runs in detail (each is in FOCUS_RUNS in your data): ${summary}. What do they tell me about my training, pacing, and fitness right now?`;
+  input.focus();
+});
+$("#run-modal")?.addEventListener("click", (e) => {
+  if (e.target.id === "run-modal") closeRunModal();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeRunModal();
+});
+
+// ----- Refresh -----
+$("#refresh").addEventListener("click", async () => {
+  $("#status-pill").textContent = "refreshing…";
+  await loadStatus();
+  await loadActivities();
+  renderAll();
+});
+
+// ----- Chat-run selection -----
+function chatSelectionHas(id) {
+  return chatSelectedRuns.includes(String(id));
+}
+
+function toggleChatSelection(activityId) {
+  const id = String(activityId);
+  if (chatSelectionHas(id)) {
+    chatSelectedRuns = chatSelectedRuns.filter(x => x !== id);
+  } else {
+    chatSelectedRuns.push(id);
+  }
+  const c = getCurrentConv();
+  if (c) { c.focus_runs = chatSelectedRuns.slice(); saveConversations(); }
+  renderChatTray();
+  refreshChatAddButtons();
+  refreshModalChatButton();
+}
+
+function refreshChatAddButtons() {
+  document.querySelectorAll(".chat-add-btn").forEach(btn => {
+    const added = chatSelectionHas(btn.dataset.activityId);
+    btn.classList.toggle("added", added);
+    btn.textContent = added ? "✓ chat" : "+ chat";
+  });
+}
+
+function refreshModalChatButton() {
+  const btn = $("#run-modal-chat");
+  if (!btn || !currentModalActivityId) return;
+  const added = chatSelectionHas(currentModalActivityId);
+  btn.textContent = added ? "✓ in chat" : "+ chat";
+  btn.style.color = added ? "var(--accent)" : "";
+  btn.style.borderColor = added ? "var(--accent)" : "";
+}
+
+function renderChatTray() {
+  const tray = $("#chat-tray");
+  if (!tray) return;
+  if (!chatSelectedRuns.length) { tray.classList.remove("open"); return; }
+  // Drop any selections that no longer have a matching run loaded.
+  chatSelectedRuns = chatSelectedRuns.filter(id => activities.some(a => a.activity_id === id));
+  const pills = chatSelectedRuns.map(id => {
+    const r = activities.find(a => a.activity_id === id);
+    if (!r) return "";
+    const label = `${r.date || "—"} · ${fmt2(toDist(r.distance_km))}${distUnit()}`;
+    return `<span class="pill">${label}<button data-remove="${id}" title="Remove">×</button></span>`;
+  }).join("");
+  $("#chat-tray-pills").innerHTML = pills;
+  $("#chat-tray-count").textContent = chatSelectedRuns.length;
+  tray.classList.add("open");
+  $("#chat-tray-pills").querySelectorAll("[data-remove]").forEach(b => {
+    b.addEventListener("click", () => toggleChatSelection(b.dataset.remove));
+  });
+}
+
+function chatAddButtonHtml(activityId) {
+  const added = chatSelectionHas(activityId);
+  return `<button class="chat-add-btn${added ? " added" : ""}" data-activity-id="${activityId}" title="Add this run to chat analysis">${added ? "✓ chat" : "+ chat"}</button>`;
+}
+
+function wireRowChatButtons(container) {
+  if (!container) return;
+  container.querySelectorAll(".chat-add-btn").forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleChatSelection(btn.dataset.activityId);
+    });
+  });
+}
+
+// ----- Training plans -----
+const RIEGEL_EXP = 1.06;
+
+function parseTimeStr(s) {
+  if (!s) return null;
+  const parts = String(s).trim().split(":").map(p => p.trim());
+  if (parts.some(p => !/^\d+(\.\d+)?$/.test(p))) return null;
+  const nums = parts.map(Number);
+  let sec = 0;
+  if (nums.length === 3) sec = nums[0] * 3600 + nums[1] * 60 + nums[2];
+  else if (nums.length === 2) sec = nums[0] * 60 + nums[1];
+  else if (nums.length === 1) sec = nums[0];
+  else return null;
+  return sec > 0 ? sec : null;
+}
+
+function formatHMS(sec) {
+  if (sec == null || !isFinite(sec) || sec <= 0) return "—";
+  sec = Math.round(sec);
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function paceFromTimeDistance(timeSec, distanceKm) {
+  if (!timeSec || !distanceKm) return null;
+  return (timeSec / 60) / distanceKm;
+}
+
+function riegelTime(refTimeSec, refKm, targetKm) {
+  if (!refTimeSec || !refKm || !targetKm) return null;
+  return refTimeSec * Math.pow(targetKm / refKm, RIEGEL_EXP);
+}
+
+function predictRaceTimes(targetKm) {
+  // Use last 90 days of runs >= 3 km. For each run, project to the target
+  // distance via Riegel and pick the best (lowest projected time).
+  const cutoff = new Date(Date.now() - 90 * 86400000);
+  const candidates = activities.filter(a => {
+    if (!a.date || !a.duration_seconds || !a.distance_km) return false;
+    if (a.distance_km < 3) return false;
+    const d = new Date(a.date + "T00:00:00");
+    return !isNaN(d) && d >= cutoff;
+  });
+  if (!candidates.length) return null;
+
+  const projected = candidates.map(a => ({
+    run: a,
+    projected: riegelTime(a.duration_seconds, a.distance_km, targetKm),
+  })).filter(p => p.projected != null)
+    .sort((a, b) => a.projected - b.projected);
+
+  if (!projected.length) return null;
+
+  const bestN = Math.min(5, projected.length);
+  const topAvg = projected.slice(0, bestN).reduce((s, p) => s + p.projected, 0) / bestN;
+  const best = projected[0].projected;
+  const bestRun = projected[0].run;
+
+  return {
+    stretch: best * 0.97,    // ~3% faster than current best-equivalent
+    realistic: topAvg,        // average of top 5 projections
+    conservative: topAvg * 1.05,
+    referenceRun: bestRun,
+    sampleSize: projected.length,
+  };
+}
+
+function renderPredictions(targetKm) {
+  const el = $("#plan-predictions");
+  if (!targetKm || isNaN(targetKm) || targetKm <= 0) {
+    el.innerHTML = `<div class="hint">Enter a valid race distance.</div>`;
+    return;
+  }
+  const p = predictRaceTimes(targetKm);
+  if (!p) {
+    el.innerHTML = `<div class="hint">Not enough recent training data (need runs ≥ 3 km in the last 90 days).</div>`;
+    return;
+  }
+  const card = (key, label, sec) => {
+    const pace = paceFromTimeDistance(sec, targetKm);
+    return `<div class="pred-card ${key === "realistic" ? "realistic" : ""}" data-time="${Math.round(sec)}">
+      <div class="pred-label">${label}</div>
+      <div class="pred-time">${formatHMS(sec)}</div>
+      <div class="pred-pace">${paceLabel(toPace(pace))}/${distUnit()}</div>
+    </div>`;
+  };
+  const ref = p.referenceRun;
+  const refDist = fmt2(toDist(ref.distance_km));
+  el.innerHTML = `
+    <div class="pred-grid">
+      ${card("stretch", "Stretch", p.stretch)}
+      ${card("realistic", "Realistic", p.realistic)}
+      ${card("conservative", "Conservative", p.conservative)}
+    </div>
+    <div class="hint" style="margin-top:8px;">
+      Based on ${p.sampleSize} recent run${p.sampleSize === 1 ? "" : "s"} (Riegel formula).
+      Best reference: ${refDist} ${distUnit()} @ ${paceLabel(toPace(ref.avg_pace_min_km))}/${distUnit()} on ${ref.date}.
+      Click a card to use it as your goal.
+    </div>
+  `;
+  el.querySelectorAll(".pred-card").forEach(c => {
+    c.addEventListener("click", () => {
+      el.querySelectorAll(".pred-card").forEach(x => x.classList.remove("selected"));
+      c.classList.add("selected");
+      $("#plan-goal-time").value = formatHMS(Number(c.dataset.time));
+      updateGoalPace();
+    });
+  });
+}
+
+function currentPlanDistanceKm() {
+  const sel = $("#plan-distance").value;
+  if (sel === "custom") {
+    const raw = parseFloat($("#plan-custom-distance").value);
+    if (!raw || isNaN(raw)) return null;
+    // Custom distance input is in display units; normalize to km for math.
+    return units === "mi" ? raw / KM_TO_MI : raw;
+  }
+  return parseFloat(sel);
+}
+
+function updateGoalPace() {
+  const km = currentPlanDistanceKm();
+  const sec = parseTimeStr($("#plan-goal-time").value);
+  const el = $("#plan-goal-pace");
+  if (!km || !sec) { el.textContent = ""; return; }
+  const pacePerKm = paceFromTimeDistance(sec, km);
+  el.textContent = `Goal pace: ${paceLabel(toPace(pacePerKm))}/${distUnit()}`;
+}
+
+function updateWeeksOut() {
+  const dateStr = $("#plan-date").value;
+  const el = $("#plan-weeks-out");
+  if (!dateStr) { el.textContent = ""; return; }
+  const race = new Date(dateStr + "T00:00:00");
+  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
+  const days = Math.round((race - today) / 86400000);
+  if (days < 0) el.textContent = `${-days} day${-days === 1 ? "" : "s"} ago`;
+  else if (days === 0) el.textContent = "Today";
+  else {
+    const weeks = Math.floor(days / 7);
+    const extraDays = days % 7;
+    el.textContent = `${days} days out (${weeks}w ${extraDays}d)`;
+  }
+}
+
+function loadPlans() {
+  try {
+    const raw = localStorage.getItem(PLANS_KEY);
+    plans = raw ? JSON.parse(raw) : [];
+  } catch (_) { plans = []; }
+}
+
+function savePlans() {
+  localStorage.setItem(PLANS_KEY, JSON.stringify(plans));
+}
+
+function planLabel(distKm) {
+  if (Math.abs(distKm - 5) < 0.01) return "5K";
+  if (Math.abs(distKm - 10) < 0.01) return "10K";
+  if (Math.abs(distKm - 21.0975) < 0.05) return "Half marathon";
+  if (Math.abs(distKm - 42.195) < 0.05) return "Marathon";
+  return `${fmt2(toDist(distKm))} ${distUnit()}`;
+}
+
+function ensureRevisions(plan) {
+  if (!plan) return;
+  if (!Array.isArray(plan.revisions) || !plan.revisions.length) {
+    plan.revisions = [{
+      id: `rev-${Date.now()}-init`,
+      created_at: plan.created_at || new Date().toISOString(),
+      markdown: plan.plan_markdown || "",
+      prompt: null,
+    }];
+  }
+}
+
+function formatTimestamp(iso) {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (isNaN(d)) return iso;
+    return d.toLocaleString(undefined, {
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+  } catch (_) { return iso; }
+}
+
+function renderPlansList() {
+  renderUpcomingRaces();
+  const el = $("#plans-list");
+  if (!el) return;
+  if (!plans.length) {
+    el.innerHTML = `<div class="empty" style="padding:30px 10px;">No training plans yet. Click "+ New plan" to create one.</div>`;
+    return;
+  }
+  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
+  const sorted = [...plans].sort((a, b) => {
+    const ad = a.race_date || "9999-99-99";
+    const bd = b.race_date || "9999-99-99";
+    return ad.localeCompare(bd);
+  });
+  el.innerHTML = sorted.map(p => {
+    ensureRevisions(p);
+    const race = p.race_date ? new Date(p.race_date + "T00:00:00") : null;
+    const days = race && !isNaN(race) ? Math.round((race - today) / 86400000) : null;
+    const isPast = days != null && days < 0;
+    const statusClass = isPast ? "past" : "active";
+    const statusLabel = isPast ? "past" : "active";
+    let countdown = "";
+    if (days == null) countdown = "";
+    else if (days > 0) countdown = `${days} days to race`;
+    else if (days === 0) countdown = "Race day!";
+    else countdown = `${-days} days ago`;
+
+    let title, meta;
+    if (p.mode === "freeform") {
+      title = p.label || "Custom plan";
+      const promptSnip = (p.user_prompt || "").slice(0, 140);
+      meta = `
+        <span><span class="k">Type:</span> Freeform</span>
+        ${p.race_date ? `<span><span class="k">Primary date:</span> ${p.race_date}</span>` : ""}
+        <span class="plan-status ${statusClass}">${statusLabel}</span>
+      `;
+      meta += promptSnip ? `<div style="margin-top:6px;color:var(--muted);font-family:var(--mono);font-size:11px;width:100%;">"${promptSnip}${(p.user_prompt || "").length > 140 ? "…" : ""}"</div>` : "";
+    } else {
+      const pacePerKm = paceFromTimeDistance(p.goal_time_seconds, p.race_distance_km);
+      title = `${planLabel(p.race_distance_km)} · ${p.race_date || "—"}`;
+      meta = `
+        <span><span class="k">Goal:</span> ${formatHMS(p.goal_time_seconds)}</span>
+        <span><span class="k">Pace:</span> ${paceLabel(toPace(pacePerKm))}/${distUnit()}</span>
+        <span class="plan-status ${statusClass}">${statusLabel}</span>
+      `;
+    }
+
+    const revCount = p.revisions.length;
+    return `
+      <div class="plan-card" data-plan-id="${p.id}">
+        <div class="plan-head">
+          <div style="flex:1;min-width:0;">
+            <div class="plan-title">${title}</div>
+            <div class="plan-meta">${meta}</div>
+          </div>
+          <div class="plan-countdown">${countdown}</div>
+        </div>
+        <div class="plan-body markdown"></div>
+        <div class="plan-actions">
+          <button data-action="toggle">View plan</button>
+          <button data-action="checkin">Weekly check-in</button>
+          <button data-action="edit">Edit with prompt</button>
+          <button data-action="history">History (${revCount})</button>
+          <button data-action="delete" class="danger">Delete</button>
+        </div>
+        <div class="plan-edit">
+          <label style="color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;">Modification request</label>
+          <textarea class="plan-edit-input" placeholder="e.g. swap Wednesday's intervals for tempo runs, add a 5K tune-up race in week 4, reduce weekly mileage by 10% in weeks 2-3 (mild knee tweak)…" style="margin-top:6px;"></textarea>
+          <div class="form-actions" style="margin-top:8px;">
+            <button data-action="edit-send" class="primary">Send revision</button>
+            <button data-action="edit-cancel">Cancel</button>
+            <span class="plan-edit-status"></span>
+          </div>
+          <div class="plan-preview markdown"></div>
+          <div class="form-actions" data-role="edit-actions" style="margin-top:8px;display:none;">
+            <button data-action="edit-accept" class="primary">Accept revision</button>
+            <button data-action="edit-discard">Discard</button>
+          </div>
+        </div>
+        <div class="plan-checkin">
+          <div style="color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;">Weekly check-in</div>
+          <div class="hint" style="margin-top:4px;">The coach will compare your last 7 days of runs against the current week of the plan and propose any modifications.</div>
+          <div class="form-actions" style="margin-top:8px;">
+            <button data-action="checkin-start" class="primary">Run check-in</button>
+            <button data-action="checkin-cancel">Cancel</button>
+            <span class="plan-checkin-status"></span>
+          </div>
+          <div class="plan-checkin-preview markdown"></div>
+          <div class="form-actions" data-role="checkin-actions" style="margin-top:8px;display:none;">
+            <button data-action="checkin-accept" class="primary">Accept</button>
+            <button data-action="checkin-refine">Refine</button>
+            <button data-action="checkin-reject">Reject</button>
+          </div>
+          <div class="plan-checkin-refine" style="display:none;margin-top:8px;">
+            <label style="color:var(--muted);font-family:var(--mono);font-size:11px;letter-spacing:0.08em;text-transform:uppercase;">Refinement feedback</label>
+            <textarea class="plan-checkin-refine-input" rows="3" placeholder="e.g. keep the long run as-is, but ease back the Tuesday tempo" style="margin-top:6px;"></textarea>
+            <div class="form-actions" style="margin-top:6px;">
+              <button data-action="checkin-refine-send" class="primary">Apply refinement</button>
+              <button data-action="checkin-refine-cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+        <div class="plan-history">
+          <div class="rev-list"></div>
+        </div>
+      </div>`;
+  }).join("");
+
+  el.querySelectorAll(".plan-card").forEach(card => {
+    const id = card.dataset.planId;
+    const plan = plans.find(p => p.id === id);
+    const body = card.querySelector(".plan-body");
+    body.innerHTML = renderMarkdown(plan?.plan_markdown || "");
+
+    card.querySelector('[data-action="toggle"]').addEventListener("click", () => {
+      card.classList.toggle("open");
+      card.querySelector('[data-action="toggle"]').textContent =
+        card.classList.contains("open") ? "Hide plan" : "View plan";
+    });
+    card.querySelector('[data-action="delete"]').addEventListener("click", () => {
+      if (!confirm("Delete this training plan?")) return;
+      plans = plans.filter(p => p.id !== id);
+      savePlans();
+      renderPlansList();
+    });
+    card.querySelector('[data-action="edit"]').addEventListener("click", () => {
+      const panel = card.querySelector(".plan-edit");
+      panel.classList.toggle("open");
+      card.querySelector(".plan-history").classList.remove("open");
+      card.querySelector(".plan-checkin").classList.remove("open");
+      if (panel.classList.contains("open")) {
+        card.querySelector(".plan-edit-input").focus();
+      }
+    });
+    card.querySelector('[data-action="edit-cancel"]').addEventListener("click", () => {
+      cancelPlanEdit(card);
+    });
+    card.querySelector('[data-action="edit-send"]').addEventListener("click", () => {
+      sendPlanEdit(card, plan);
+    });
+    card.querySelector('[data-action="edit-accept"]').addEventListener("click", () => {
+      acceptPlanEdit(card, plan);
+    });
+    card.querySelector('[data-action="edit-discard"]').addEventListener("click", () => {
+      discardPlanEdit(card);
+    });
+    card.querySelector('[data-action="history"]').addEventListener("click", () => {
+      const panel = card.querySelector(".plan-history");
+      panel.classList.toggle("open");
+      card.querySelector(".plan-edit").classList.remove("open");
+      card.querySelector(".plan-checkin").classList.remove("open");
+      if (panel.classList.contains("open")) renderRevisionList(card, plan);
+    });
+    card.querySelector('[data-action="checkin"]').addEventListener("click", () => {
+      const panel = card.querySelector(".plan-checkin");
+      panel.classList.toggle("open");
+      card.querySelector(".plan-edit").classList.remove("open");
+      card.querySelector(".plan-history").classList.remove("open");
+    });
+    card.querySelector('[data-action="checkin-start"]').addEventListener("click", () => {
+      sendPlanCheckin(card, plan);
+    });
+    card.querySelector('[data-action="checkin-cancel"]').addEventListener("click", () => {
+      cancelPlanCheckin(card);
+    });
+    card.querySelector('[data-action="checkin-accept"]').addEventListener("click", () => {
+      acceptPlanCheckin(card, plan);
+    });
+    card.querySelector('[data-action="checkin-reject"]').addEventListener("click", () => {
+      rejectPlanCheckin(card);
+    });
+    card.querySelector('[data-action="checkin-refine"]').addEventListener("click", () => {
+      const row = card.querySelector(".plan-checkin-refine");
+      row.style.display = "";
+      card.querySelector(".plan-checkin-refine-input").focus();
+    });
+    card.querySelector('[data-action="checkin-refine-cancel"]').addEventListener("click", () => {
+      card.querySelector(".plan-checkin-refine").style.display = "none";
+      card.querySelector(".plan-checkin-refine-input").value = "";
+    });
+    card.querySelector('[data-action="checkin-refine-send"]').addEventListener("click", () => {
+      sendPlanCheckinRefine(card, plan);
+    });
+  });
+}
+
+const editStreamAbort = new Map();  // planId -> AbortController
+const editPendingText = new Map();  // planId -> string
+
+function buildEditSystemPrompt(plan) {
+  const target = plan.mode === "freeform"
+    ? `The plan is freeform with focus: "${plan.label || "custom"}"${plan.race_date ? `, primary date ${plan.race_date}` : ""}.`
+    : `The plan targets a ${planLabel(plan.race_distance_km)} on ${plan.race_date}, goal time ${formatHMS(plan.goal_time_seconds)}.`;
+  return [
+    "You are an elite running coach revising an existing training plan based on the athlete's modification request.",
+    target,
+    `Use min:sec/${distUnit()} pace notation and ${distUnit()} for distance.`,
+    "Output the COMPLETE revised plan in the same markdown structure (Plan overview paragraph, then '## Week N — ...' headings with 4-6 sessions each). Do NOT output a diff, change-summary, or only the changed weeks — emit the full updated plan ready to replace the current one.",
+    "Preserve unchanged sessions verbatim where possible. Apply the modification carefully, keeping volume and intensity calibrated to the athlete's history.",
+    "",
+    "ATHLETE TRAINING DATA (JSON):",
+    JSON.stringify(buildAthleteContext()),
+    "",
+    "CURRENT PLAN (markdown):",
+    plan.plan_markdown || "",
+  ].join("\n");
+}
+
+async function sendPlanEdit(card, plan) {
+  const input = card.querySelector(".plan-edit-input");
+  const status = card.querySelector(".plan-edit-status");
+  const preview = card.querySelector(".plan-preview");
+  const editActions = card.querySelector('[data-role="edit-actions"]');
+  const userPrompt = input.value.trim();
+  if (!userPrompt) { status.textContent = "Describe the change you want."; return; }
+
+  const prevAbort = editStreamAbort.get(plan.id);
+  if (prevAbort) prevAbort.abort();
+  const ctrl = new AbortController();
+  editStreamAbort.set(plan.id, ctrl);
+
+  editPendingText.set(plan.id, "");
+  preview.innerHTML = "";
+  preview.classList.add("open");
+  editActions.style.display = "none";
+  status.textContent = "Revising…";
+
+  const body = {
+    model: coachModel,
+    system: buildEditSystemPrompt(plan),
+    messages: [{ role: "user", content: userPrompt }],
+  };
+
+  try {
+    const r = await fetch(`${BACKEND}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "text/event-stream" },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!r.ok || !r.body) { status.textContent = `Error ${r.status}: backend unavailable`; return; }
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let done = false;
+    while (!done) {
+      const { value, done: rdDone } = await reader.read();
+      if (rdDone) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const rawEvent = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLine = rawEvent.split("\n").find(l => l.startsWith("data: "));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(6);
+        if (payload === "[DONE]") { done = true; break; }
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.error) { status.textContent = `Coach error: ${String(evt.error).slice(0, 200)}`; continue; }
+          if (evt.text) {
+            const cur = editPendingText.get(plan.id) + evt.text;
+            editPendingText.set(plan.id, cur);
+            preview.innerHTML = renderMarkdown(cur);
+          }
+        } catch (_) { /* ignore */ }
+      }
+    }
+    if (editPendingText.get(plan.id)) {
+      status.textContent = "Review the revision below, then Accept or Discard.";
+      editActions.style.display = "";
+    } else {
+      status.textContent = "Coach returned no text.";
+    }
+  } catch (e) {
+    if (e.name === "AbortError") { status.textContent = "Cancelled."; return; }
+    status.textContent = "Network error: " + e.message;
+  }
+}
+
+function acceptPlanEdit(card, plan) {
+  const input = card.querySelector(".plan-edit-input");
+  const userPrompt = input.value.trim();
+  const newText = editPendingText.get(plan.id);
+  if (!newText) return;
+  ensureRevisions(plan);
+  plan.revisions.push({
+    id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    created_at: new Date().toISOString(),
+    markdown: newText,
+    prompt: userPrompt || null,
+  });
+  plan.plan_markdown = newText;
+  savePlans();
+  editPendingText.delete(plan.id);
+  renderPlansList();
+}
+
+function discardPlanEdit(card) {
+  const status = card.querySelector(".plan-edit-status");
+  const preview = card.querySelector(".plan-preview");
+  const editActions = card.querySelector('[data-role="edit-actions"]');
+  const planId = card.dataset.planId;
+  editPendingText.delete(planId);
+  preview.classList.remove("open");
+  preview.innerHTML = "";
+  editActions.style.display = "none";
+  status.textContent = "Discarded.";
+}
+
+function cancelPlanEdit(card) {
+  const ctrl = editStreamAbort.get(card.dataset.planId);
+  if (ctrl) ctrl.abort();
+  const panel = card.querySelector(".plan-edit");
+  panel.classList.remove("open");
+  discardPlanEdit(card);
+  card.querySelector(".plan-edit-status").textContent = "";
+  card.querySelector(".plan-edit-input").value = "";
+}
+
+// ---- Weekly check-in ----
+const checkinStreamAbort = new Map();   // planId -> AbortController
+const checkinPendingText = new Map();   // planId -> string (full coach response)
+
+const PLAN_START_MARKER = "---PLAN START---";
+
+function splitCheckinResponse(text) {
+  const idx = text.indexOf(PLAN_START_MARKER);
+  if (idx < 0) return { notes: text.trim(), plan: "" };
+  const notes = text.slice(0, idx).trim();
+  const plan = text.slice(idx + PLAN_START_MARKER.length).trim();
+  return { notes, plan };
+}
+
+function recentActivitiesForCheckin() {
+  const cutoff = new Date(Date.now() - 7 * 86400000);
+  const dKey = `dist_${distUnit()}`;
+  const pKey = `pace_min_per_${distUnit()}`;
+  return activities
+    .filter(a => a.date && new Date(a.date + "T00:00:00") >= cutoff)
+    .map(a => ({
+      date: a.date,
+      title: a.title || null,
+      [dKey]: a.distance_km != null ? Number(toDist(a.distance_km).toFixed(2)) : null,
+      [pKey]: a.avg_pace_min_km ? Number(toPace(a.avg_pace_min_km).toFixed(3)) : null,
+      duration_seconds: a.duration_seconds || null,
+      avg_hr: a.avg_hr || null,
+    }));
+}
+
+function buildCheckinSystemPrompt(plan) {
+  const target = plan.mode === "freeform"
+    ? `The plan is freeform with focus: "${plan.label || "custom"}"${plan.race_date ? `, primary date ${plan.race_date}` : ""}.`
+    : `The plan targets a ${planLabel(plan.race_distance_km)} on ${plan.race_date}, goal time ${formatHMS(plan.goal_time_seconds)}.`;
+  return [
+    "You are an elite running coach running a weekly check-in. The athlete has just completed a week of training. Evaluate how the actual runs compare to what the current plan prescribed, then propose any changes to the rest of the plan.",
+    target,
+    `Use min:sec/${distUnit()} pace notation and ${distUnit()} for distance. Today is ${todayISO()}.`,
+    "Output format (STRICT — the UI parses this):",
+    "  1. A short '## Weekly review' section (4-8 bullets): which sessions were completed vs. missed, any over/under-performance on distance or pace, fatigue/HR signals, and your reasoning for the changes you're about to propose. If nothing needs to change, say so explicitly.",
+    `  2. A line containing ONLY the literal marker: ${PLAN_START_MARKER}`,
+    "  3. The COMPLETE revised plan in the same markdown structure as the current plan (Plan overview paragraph, then '## Week N — ...' headings with 4-6 sessions each). Preserve unchanged sessions verbatim. Do NOT output a diff or only the changed weeks — emit the full updated plan ready to replace the current one. Do NOT include any text after the plan.",
+    "Keep volume and intensity calibrated to what the athlete actually absorbed this week.",
+    "",
+    "ATHLETE TRAINING DATA (JSON):",
+    JSON.stringify(buildAthleteContext()),
+    "",
+    "LAST 7 DAYS OF RUNS (JSON):",
+    JSON.stringify(recentActivitiesForCheckin()),
+    "",
+    "CURRENT PLAN (markdown):",
+    plan.plan_markdown || "",
+  ].join("\n");
+}
+
+async function streamCheckin(card, plan, messages) {
+  const status = card.querySelector(".plan-checkin-status");
+  const preview = card.querySelector(".plan-checkin-preview");
+  const actions = card.querySelector('[data-role="checkin-actions"]');
+  const refineRow = card.querySelector(".plan-checkin-refine");
+
+  const prev = checkinStreamAbort.get(plan.id);
+  if (prev) prev.abort();
+  const ctrl = new AbortController();
+  checkinStreamAbort.set(plan.id, ctrl);
+
+  checkinPendingText.set(plan.id, "");
+  preview.innerHTML = "";
+  preview.classList.add("open");
+  actions.style.display = "none";
+  refineRow.style.display = "none";
+  card.querySelector(".plan-checkin-refine-input").value = "";
+  status.textContent = "Reviewing your week…";
+
+  const body = {
+    model: coachModel,
+    system: buildCheckinSystemPrompt(plan),
+    messages,
+  };
+
+  try {
+    const r = await fetch(`${BACKEND}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "text/event-stream" },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+    if (!r.ok || !r.body) { status.textContent = `Error ${r.status}: backend unavailable`; return; }
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let done = false;
+    while (!done) {
+      const { value, done: rdDone } = await reader.read();
+      if (rdDone) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const rawEvent = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLine = rawEvent.split("\n").find(l => l.startsWith("data: "));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(6);
+        if (payload === "[DONE]") { done = true; break; }
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.error) { status.textContent = `Coach error: ${String(evt.error).slice(0, 200)}`; continue; }
+          if (evt.text) {
+            const cur = checkinPendingText.get(plan.id) + evt.text;
+            checkinPendingText.set(plan.id, cur);
+            // Hide the sentinel from the rendered preview but keep both halves visible.
+            const display = cur.replace(PLAN_START_MARKER, "\n\n---\n\n## Proposed plan\n\n");
+            preview.innerHTML = renderMarkdown(display);
+          }
+        } catch (_) { /* ignore */ }
+      }
+    }
+    const finalText = checkinPendingText.get(plan.id) || "";
+    if (finalText) {
+      const { plan: planBody } = splitCheckinResponse(finalText);
+      if (!planBody) {
+        status.textContent = "Coach didn't emit a revised plan section. You can Refine or Reject.";
+      } else {
+        status.textContent = "Review the proposal, then Accept, Refine, or Reject.";
+      }
+      actions.style.display = "";
+    } else {
+      status.textContent = "Coach returned no text.";
+    }
+  } catch (e) {
+    if (e.name === "AbortError") { status.textContent = "Cancelled."; return; }
+    status.textContent = "Network error: " + e.message;
+  }
+}
+
+function sendPlanCheckin(card, plan) {
+  return streamCheckin(card, plan, [{
+    role: "user",
+    content: "Run the weekly check-in: review my last 7 days of runs against the current plan and propose any modifications.",
+  }]);
+}
+
+function sendPlanCheckinRefine(card, plan) {
+  const input = card.querySelector(".plan-checkin-refine-input");
+  const status = card.querySelector(".plan-checkin-status");
+  const feedback = input.value.trim();
+  if (!feedback) { status.textContent = "Describe how you want to refine the proposal."; return; }
+  const prior = checkinPendingText.get(plan.id) || "";
+  const messages = [
+    { role: "user", content: "Run the weekly check-in: review my last 7 days of runs against the current plan and propose any modifications." },
+    { role: "assistant", content: prior },
+    { role: "user", content: `Refine your proposal with this feedback: ${feedback}\n\nRe-emit the same two-part format (Weekly review bullets, the ${PLAN_START_MARKER} marker, then the complete revised plan).` },
+  ];
+  return streamCheckin(card, plan, messages);
+}
+
+function acceptPlanCheckin(card, plan) {
+  const text = checkinPendingText.get(plan.id) || "";
+  const { plan: planBody } = splitCheckinResponse(text);
+  if (!planBody) {
+    card.querySelector(".plan-checkin-status").textContent = "No revised plan to accept.";
+    return;
+  }
+  ensureRevisions(plan);
+  plan.revisions.push({
+    id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    created_at: new Date().toISOString(),
+    markdown: planBody,
+    prompt: "Weekly check-in",
+  });
+  plan.plan_markdown = planBody;
+  savePlans();
+  checkinPendingText.delete(plan.id);
+  renderPlansList();
+}
+
+function rejectPlanCheckin(card) {
+  const status = card.querySelector(".plan-checkin-status");
+  const preview = card.querySelector(".plan-checkin-preview");
+  const actions = card.querySelector('[data-role="checkin-actions"]');
+  const refineRow = card.querySelector(".plan-checkin-refine");
+  const planId = card.dataset.planId;
+  checkinPendingText.delete(planId);
+  preview.classList.remove("open");
+  preview.innerHTML = "";
+  actions.style.display = "none";
+  refineRow.style.display = "none";
+  card.querySelector(".plan-checkin-refine-input").value = "";
+  status.textContent = "Rejected.";
+}
+
+function cancelPlanCheckin(card) {
+  const ctrl = checkinStreamAbort.get(card.dataset.planId);
+  if (ctrl) ctrl.abort();
+  rejectPlanCheckin(card);
+  card.querySelector(".plan-checkin").classList.remove("open");
+  card.querySelector(".plan-checkin-status").textContent = "";
+}
+
+function renderRevisionList(card, plan) {
+  ensureRevisions(plan);
+  const list = card.querySelector(".rev-list");
+  const currentMd = plan.plan_markdown || "";
+  // Newest first
+  const sorted = [...plan.revisions].reverse();
+  list.innerHTML = sorted.map((rev, idx) => {
+    const isCurrent = rev.markdown === currentMd;
+    const isInitial = rev.prompt == null;
+    const label = isInitial ? "Initial plan" : `"${(rev.prompt || "").slice(0, 120)}${(rev.prompt || "").length > 120 ? "…" : ""}"`;
+    return `
+      <div class="rev-item" data-rev-id="${rev.id}">
+        <div class="rev-head">
+          <div>
+            <div class="rev-when ${isCurrent ? "current" : ""}">${formatTimestamp(rev.created_at)}${isCurrent ? " · current" : ""}</div>
+            <div class="rev-prompt">${label}</div>
+          </div>
+          <div class="rev-actions">
+            <button data-action="rev-view">View</button>
+            ${!isCurrent ? `<button data-action="rev-restore">Restore</button>` : ""}
+          </div>
+        </div>
+        <div class="rev-body markdown"></div>
+      </div>`;
+  }).join("");
+
+  list.querySelectorAll(".rev-item").forEach(item => {
+    const revId = item.dataset.revId;
+    const rev = plan.revisions.find(r => r.id === revId);
+    const bodyEl = item.querySelector(".rev-body");
+    bodyEl.innerHTML = renderMarkdown(rev?.markdown || "");
+    item.querySelector('[data-action="rev-view"]').addEventListener("click", () => {
+      item.classList.toggle("open");
+      item.querySelector('[data-action="rev-view"]').textContent =
+        item.classList.contains("open") ? "Hide" : "View";
+    });
+    const restoreBtn = item.querySelector('[data-action="rev-restore"]');
+    if (restoreBtn) {
+      restoreBtn.addEventListener("click", () => {
+        if (!confirm("Restore this revision? A new revision entry will be added.")) return;
+        plan.revisions.push({
+          id: `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          created_at: new Date().toISOString(),
+          markdown: rev.markdown,
+          prompt: `Restored from ${formatTimestamp(rev.created_at)}`,
+        });
+        plan.plan_markdown = rev.markdown;
+        savePlans();
+        renderPlansList();
+      });
+    }
+  });
+}
+
+let pendingPlanText = "";
+let planAbortController = null;
+let planMode = "structured";  // "structured" | "freeform"
+
+function buildPlanSystemPrompt(distKm, raceDate, goalSec) {
+  const goalPace = paceFromTimeDistance(goalSec, distKm);
+  const recent = activities.filter(a => {
+    if (!a.date) return false;
+    const cutoff = new Date(Date.now() - 90 * 86400000);
+    return new Date(a.date + "T00:00:00") >= cutoff;
+  });
+  const weeks = weeklyAggregates().slice(-12);
+  const dKey = `dist_${distUnit()}`;
+  const pKey = `pace_min_per_${distUnit()}`;
+  const summary = {
+    units: { distance: distUnit(), pace: paceUnit() },
+    race: {
+      distance_km: distKm,
+      distance_label: planLabel(distKm),
+      race_date: raceDate,
+      goal_time: formatHMS(goalSec),
+      goal_pace: `${paceLabel(toPace(goalPace))}/${distUnit()}`,
+    },
+    last_12_weeks: weeks.map(w => ({
+      week_start: w.weekStart,
+      [dKey]: Number(toDist(w.km).toFixed(2)),
+      [pKey]: w.paceCount ? Number(toPace(w.paceSum / w.paceCount).toFixed(3)) : null,
+      avg_hr: w.hrCount ? Math.round(w.hrSum / w.hrCount) : null,
+    })),
+    last_90_days_runs: recent.slice(0, 60).map(a => ({
+      date: a.date,
+      [dKey]: toDist(a.distance_km),
+      [pKey]: toPace(a.avg_pace_min_km),
+      avg_hr: a.avg_hr,
+    })),
+  };
+  return [
+    "You are an elite running coach. Build a concrete week-by-week training plan that gets the athlete to their goal race time.",
+    `Use min:sec/${distUnit()} pace notation and ${distUnit()} for distance.`,
+    "Format: a level-2 heading per week (e.g. '## Week 1 — Base, MM-DD'). Under each week, list 4-6 specific sessions with day name, type (easy/tempo/threshold/intervals/long/recovery), distance, target pace, and a one-line purpose.",
+    "Include a proper taper in the last 1-2 weeks. Calibrate intensity to the athlete's recent volume and pace — do not prescribe more than they can absorb.",
+    "Start with a brief 'Plan overview' paragraph (training focus, weekly mileage progression, key workouts) before the week-by-week breakdown.",
+    "On any follow-up message from the athlete (refinement, change, question that implies a change), output the COMPLETE revised plan in the same markdown structure. Preserve unchanged sessions verbatim. Do NOT emit only the changed weeks or a diff — emit the full updated plan ready to replace the current draft. You may add 1-2 short sentences before the 'Plan overview' acknowledging what changed.",
+    "",
+    "ATHLETE DATA + RACE TARGET (JSON):",
+    JSON.stringify(summary),
+  ].join("\n");
+}
+
+function buildAthleteContext() {
+  const recent = activities.filter(a => {
+    if (!a.date) return false;
+    const cutoff = new Date(Date.now() - 90 * 86400000);
+    return new Date(a.date + "T00:00:00") >= cutoff;
+  });
+  const weeks = weeklyAggregates().slice(-12);
+  const dKey = `dist_${distUnit()}`;
+  const pKey = `pace_min_per_${distUnit()}`;
+  const lifetime = lifetimeStats();
+  return {
+    units: { distance: distUnit(), pace: paceUnit() },
+    today: new Date().toISOString().slice(0, 10),
+    lifetime: {
+      total_runs: lifetime.totalRuns,
+      [`total_${distUnit()}`]: Number(toDist(lifetime.totalKm).toFixed(1)),
+      [`best_pace_${paceUnit().replace("/", "_per_")}`]: toPace(lifetime.bestPace),
+      avg_hr: lifetime.avgHR ? Math.round(lifetime.avgHR) : null,
+    },
+    last_12_weeks: weeks.map(w => ({
+      week_start: w.weekStart,
+      [dKey]: Number(toDist(w.km).toFixed(2)),
+      [pKey]: w.paceCount ? Number(toPace(w.paceSum / w.paceCount).toFixed(3)) : null,
+      avg_hr: w.hrCount ? Math.round(w.hrSum / w.hrCount) : null,
+    })),
+    last_90_days_runs: recent.slice(0, 60).map(a => ({
+      date: a.date,
+      [dKey]: toDist(a.distance_km),
+      [pKey]: toPace(a.avg_pace_min_km),
+      avg_hr: a.avg_hr,
+    })),
+    upcoming_races: upcomingRaces().map(r => ({
+      date: r.race_date,
+      days_out: r.days_out,
+      label: r.label,
+      [dKey]: r.distance_km != null ? Number(toDist(r.distance_km).toFixed(2)) : null,
+      goal_time_seconds: r.goal_time_seconds,
+    })),
+  };
+}
+
+function buildFreeformSystemPrompt() {
+  return [
+    "You are an elite running coach. Build a concrete week-by-week training plan tailored to the athlete's request below.",
+    `Use min:sec/${distUnit()} pace notation and ${distUnit()} for distance.`,
+    "Format: start with a brief 'Plan overview' paragraph (key races/targets, training focus, weekly mileage progression, peaking strategy). Then a level-2 heading per week (e.g. '## Week 1 — Base, MM-DD') with 4-6 specific sessions (day, type, distance, target pace, one-line purpose).",
+    "If multiple races are listed, identify the priority (A/B/C race) and structure tapers, recoveries, and peaks accordingly. Honor any constraints the athlete states (injuries, days-off, life events).",
+    "The athlete's actual upcoming races (with dates) are in the JSON below under `upcoming_races`. Use those dates verbatim — do NOT guess or rely on when a race 'typically' falls. If the athlete names a race that is not in `upcoming_races`, say so rather than inventing a date.",
+    "Calibrate intensity to the athlete's recent volume and pace — do not prescribe more than they can absorb.",
+    "On any follow-up message from the athlete (refinement, change, question that implies a change), output the COMPLETE revised plan in the same markdown structure. Preserve unchanged sessions verbatim. Do NOT emit only the changed weeks or a diff — emit the full updated plan ready to replace the current draft. You may add 1-2 short sentences before the 'Plan overview' acknowledging what changed.",
+    "",
+    "ATHLETE TRAINING DATA (JSON):",
+    JSON.stringify(buildAthleteContext()),
+  ].join("\n");
+}
+
+// ---- Plan chat state ----
+// Each entry: { role: "user" | "assistant", content: string }
+let planChatMessages = [];
+let planChatSystem = null;
+
+function appendPlanChatBubble(role, content) {
+  const chat = $("#plan-chat");
+  const div = document.createElement("div");
+  if (role === "user") {
+    div.className = "msg user";
+    div.textContent = content;
+  } else {
+    div.className = "msg assistant markdown";
+    div.innerHTML = renderMarkdown(content || "");
+  }
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+function resetPlanChat() {
+  planChatMessages = [];
+  planChatSystem = null;
+  $("#plan-chat").innerHTML = "";
+  $("#plan-chat-composer").style.display = "none";
+  $("#plan-chat-input").value = "";
+  $("#plan-save").disabled = true;
+  pendingPlanText = "";
+}
+
+async function streamPlanTurn(userContent) {
+  const outRow = $("#plan-output-row");
+  const status = $("#plan-gen-status");
+  const saveBtn = $("#plan-save");
+  const composer = $("#plan-chat-composer");
+  const sendBtn = $("#plan-chat-send");
+  const input = $("#plan-chat-input");
+
+  outRow.style.display = "";
+  appendPlanChatBubble("user", userContent);
+  planChatMessages.push({ role: "user", content: userContent });
+  const assistantEl = appendPlanChatBubble("assistant", "");
+  let assistantText = "";
+
+  saveBtn.disabled = true;
+  sendBtn.disabled = true;
+  input.disabled = true;
+  status.textContent = "Generating…";
+
+  if (planAbortController) planAbortController.abort();
+  planAbortController = new AbortController();
+
+  try {
+    const r = await fetch(`${BACKEND}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "text/event-stream" },
+      body: JSON.stringify({
+        model: coachModel,
+        system: planChatSystem,
+        messages: planChatMessages,
+      }),
+      signal: planAbortController.signal,
+    });
+    if (!r.ok || !r.body) {
+      status.textContent = `Error ${r.status}: backend unavailable`;
+      return;
+    }
+    const reader = r.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let done = false;
+    while (!done) {
+      const { value, done: rdDone } = await reader.read();
+      if (rdDone) break;
+      buf += decoder.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n\n")) >= 0) {
+        const rawEvent = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        const dataLine = rawEvent.split("\n").find(l => l.startsWith("data: "));
+        if (!dataLine) continue;
+        const payload = dataLine.slice(6);
+        if (payload === "[DONE]") { done = true; break; }
+        try {
+          const evt = JSON.parse(payload);
+          if (evt.error) { status.textContent = `Coach error: ${String(evt.error).slice(0, 200)}`; continue; }
+          if (evt.text) {
+            assistantText += evt.text;
+            assistantEl.innerHTML = renderMarkdown(assistantText);
+            $("#plan-chat").scrollTop = $("#plan-chat").scrollHeight;
+          }
+        } catch (_) { /* ignore */ }
+      }
+    }
+    if (assistantText) {
+      planChatMessages.push({ role: "assistant", content: assistantText });
+      pendingPlanText = assistantText;
+      status.textContent = "Done. Send a follow-up to refine, or click Save plan.";
+      saveBtn.disabled = false;
+      composer.style.display = "";
+    } else {
+      status.textContent = "Coach returned no text.";
+      assistantEl.remove();
+      planChatMessages.pop();
+    }
+  } catch (e) {
+    if (e.name === "AbortError") {
+      status.textContent = "Cancelled.";
+      if (!assistantText) {
+        assistantEl.remove();
+        planChatMessages.pop();
+      } else {
+        planChatMessages.push({ role: "assistant", content: assistantText });
+        pendingPlanText = assistantText;
+      }
+      return;
+    }
+    status.textContent = "Network error: " + e.message;
+  } finally {
+    sendBtn.disabled = false;
+    input.disabled = false;
+  }
+}
+
+function generateStructuredPlan(distKm, raceDate, goalSec) {
+  resetPlanChat();
+  planChatSystem = buildPlanSystemPrompt(distKm, raceDate, goalSec);
+  return streamPlanTurn(
+    `Build me a complete training plan for my ${planLabel(distKm)} on ${raceDate}, goal time ${formatHMS(goalSec)}. Use my training history to calibrate.`
+  );
+}
+
+function generateFreeformPlan(userPrompt) {
+  resetPlanChat();
+  planChatSystem = buildFreeformSystemPrompt();
+  return streamPlanTurn(userPrompt);
+}
+
+function sendPlanChatFollowup() {
+  const input = $("#plan-chat-input");
+  const status = $("#plan-gen-status");
+  const text = input.value.trim();
+  if (!text) { status.textContent = "Type a follow-up first."; return; }
+  if (!planChatSystem) { status.textContent = "Generate an initial plan first."; return; }
+  input.value = "";
+  streamPlanTurn(text);
+}
+
+function updateFreeformWeeksOut() {
+  const dateStr = $("#freeform-date").value;
+  const el = $("#freeform-weeks-out");
+  if (!dateStr) { el.textContent = ""; return; }
+  const race = new Date(dateStr + "T00:00:00");
+  const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00");
+  const days = Math.round((race - today) / 86400000);
+  if (days < 0) el.textContent = `${-days} day${-days === 1 ? "" : "s"} ago`;
+  else if (days === 0) el.textContent = "Today";
+  else el.textContent = `${days} days out`;
+}
+
+function setPlanMode(mode) {
+  planMode = mode;
+  document.querySelectorAll(".mode-tab").forEach(b => {
+    const isActive = b.dataset.mode === mode;
+    b.classList.toggle("active", isActive);
+    b.style.color = isActive ? "var(--text)" : "var(--muted)";
+    b.style.borderColor = isActive ? "var(--accent)" : "var(--border)";
+  });
+  $("#plan-form-structured").style.display = mode === "structured" ? "" : "none";
+  $("#plan-form-freeform").style.display = mode === "freeform" ? "" : "none";
+}
+
+function populatePlanRacePicker() {
+  const sel = $("#plan-race-picker");
+  const row = $("#plan-race-picker-row");
+  const races = upcomingRaces();
+  // Wipe existing options except the placeholder.
+  sel.innerHTML = '<option value="">— Manual entry —</option>';
+  if (!races.length) {
+    row.style.display = "none";
+    return;
+  }
+  races.forEach((r, i) => {
+    const distLabel = r.distance_km
+      ? `${fmt2(toDist(r.distance_km))} ${distUnit()}`
+      : "distance unknown";
+    const labelTxt = r.label ? r.label : "Race";
+    const opt = document.createElement("option");
+    opt.value = String(i);
+    opt.textContent = `${r.race_date} · ${labelTxt} (${distLabel})`;
+    opt.dataset.km = r.distance_km != null ? String(r.distance_km) : "";
+    opt.dataset.date = r.race_date;
+    sel.appendChild(opt);
+  });
+  row.style.display = "";
+}
+
+function applyPlanRacePick() {
+  const sel = $("#plan-race-picker");
+  const opt = sel.options[sel.selectedIndex];
+  if (!opt || !opt.value) return;
+  const date = opt.dataset.date;
+  const kmStr = opt.dataset.km;
+  if (date) $("#plan-date").value = date;
+  const distSel = $("#plan-distance");
+  if (kmStr) {
+    const km = parseFloat(kmStr);
+    const standard = ["5", "10", "21.0975", "42.195"].find(v => Math.abs(parseFloat(v) - km) < 0.05);
+    if (standard) {
+      distSel.value = standard;
+      $("#plan-custom-row").style.display = "none";
+      $("#plan-custom-distance").value = "";
+    } else {
+      distSel.value = "custom";
+      $("#plan-custom-row").style.display = "";
+      $("#plan-custom-distance").value = Number(toDist(km).toFixed(2));
+    }
+  }
+  updateWeeksOut();
+  renderPredictions(currentPlanDistanceKm());
+  updateGoalPace();
+}
+
+function resetNewPlanForm() {
+  $("#plan-distance").value = "5";
+  $("#plan-custom-row").style.display = "none";
+  $("#plan-custom-distance").value = "";
+  $("#plan-date").value = "";
+  $("#plan-goal-time").value = "";
+  $("#plan-goal-pace").textContent = "";
+  $("#plan-weeks-out").textContent = "";
+  $("#freeform-label").value = "";
+  $("#freeform-date").value = "";
+  $("#freeform-prompt").value = "";
+  $("#freeform-weeks-out").textContent = "";
+  $("#plan-output-row").style.display = "none";
+  $("#plan-gen-status").textContent = "";
+  resetPlanChat();
+  setPlanMode("structured");
+  populatePlanRacePicker();
+  $("#plan-race-picker").value = "";
+  renderPredictions(currentPlanDistanceKm());
+}
+
+function wirePlansUI() {
+  $("#new-plan-btn").addEventListener("click", () => {
+    $("#new-plan-panel").style.display = "";
+    resetNewPlanForm();
+    $("#new-plan-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    // Fire-and-forget refresh in case Garmin races weren't loaded yet or have changed.
+    loadGarminRaces().then(races => {
+      garminRaces = races;
+      garminRacesLoaded = true;
+      populatePlanRacePicker();
+    });
+  });
+  $("#plan-cancel").addEventListener("click", () => {
+    if (planAbortController) planAbortController.abort();
+    $("#new-plan-panel").style.display = "none";
+  });
+  document.querySelectorAll(".mode-tab").forEach(b => {
+    b.addEventListener("click", () => setPlanMode(b.dataset.mode));
+  });
+  $("#plan-distance").addEventListener("change", () => {
+    $("#plan-custom-row").style.display = $("#plan-distance").value === "custom" ? "" : "none";
+    renderPredictions(currentPlanDistanceKm());
+    updateGoalPace();
+  });
+  $("#plan-race-picker").addEventListener("change", applyPlanRacePick);
+  $("#plan-custom-distance").addEventListener("input", () => {
+    renderPredictions(currentPlanDistanceKm());
+    updateGoalPace();
+  });
+  $("#plan-date").addEventListener("change", updateWeeksOut);
+  $("#plan-goal-time").addEventListener("input", updateGoalPace);
+  $("#freeform-date").addEventListener("change", updateFreeformWeeksOut);
+
+  $("#plan-generate").addEventListener("click", () => {
+    if (planMode === "structured") {
+      const km = currentPlanDistanceKm();
+      const date = $("#plan-date").value;
+      const goalSec = parseTimeStr($("#plan-goal-time").value);
+      if (!km) { $("#plan-gen-status").textContent = "Pick a race distance."; return; }
+      if (!date) { $("#plan-gen-status").textContent = "Pick a race date."; return; }
+      if (!goalSec) { $("#plan-gen-status").textContent = "Enter a goal time like 22:30 or 1:45:00."; return; }
+      generateStructuredPlan(km, date, goalSec);
+    } else {
+      const prompt = $("#freeform-prompt").value.trim();
+      if (!prompt) { $("#plan-gen-status").textContent = "Describe what you want."; return; }
+      generateFreeformPlan(prompt);
+    }
+  });
+  $("#plan-chat-send").addEventListener("click", sendPlanChatFollowup);
+  $("#plan-chat-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      sendPlanChatFollowup();
+    }
+  });
+
+  $("#plan-save").addEventListener("click", () => {
+    if (!pendingPlanText) return;
+    let entry;
+    if (planMode === "structured") {
+      const km = currentPlanDistanceKm();
+      const date = $("#plan-date").value;
+      const goalSec = parseTimeStr($("#plan-goal-time").value);
+      if (!km || !date || !goalSec) return;
+      entry = {
+        id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        mode: "structured",
+        created_at: new Date().toISOString(),
+        race_distance_km: km,
+        race_date: date,
+        goal_time_seconds: goalSec,
+        plan_markdown: pendingPlanText,
+      };
+    } else {
+      const label = $("#freeform-label").value.trim() || "Custom plan";
+      const date = $("#freeform-date").value || null;
+      const prompt = $("#freeform-prompt").value.trim();
+      entry = {
+        id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        mode: "freeform",
+        created_at: new Date().toISOString(),
+        label,
+        race_date: date,
+        user_prompt: prompt,
+        plan_markdown: pendingPlanText,
+      };
+    }
+    entry.revisions = [{
+      id: `rev-${Date.now()}-init`,
+      created_at: entry.created_at,
+      markdown: entry.plan_markdown,
+      prompt: null,
+    }];
+    plans.push(entry);
+    savePlans();
+    renderPlansList();
+    $("#new-plan-panel").style.display = "none";
+  });
+}
+
+// ----- Boot -----
+(async function boot() {
+  applyUnitLabels();
+  loadStoredChat();
+  loadPlans();
+  wirePlansUI();
+  wireBriefUI();
+  hydrateConversationsFromServer();
+  await loadStatus();
+  const ok = await loadActivities();
+  if (!ok) {
+    $("#stat-cards").innerHTML = `<div class="card"><div class="label">Status</div><div class="value warn">backend offline</div><div class="sub">No cached data found.</div></div>`;
+    renderPlansList();
+    return;
+  }
+  renderAll();
+  ensureGarminRacesLoaded().then(() => {
+    renderUpcomingRaces();
+    populatePlanRacePicker();
+  });
+})();
+</script>
+</body>
+</html>
